@@ -74,31 +74,57 @@ export class SifenCoreService {
    * @param data Datos variables del documento (receptor, tipo factura, items, totales)
    * @returns Objeto con el CDC de 44 dígitos y el XML generado sin firmar
    */
-  public static async generarDocumentoElectronico(params: any, data: any): Promise<GenerarDocumentoResponse> {
+ public static async generarDocumentoElectronico(params: any, data: any): Promise<GenerarDocumentoResponse> {
     try {
-      const xml: string = await xmlgenLib.generateXMLDE(params, data);
+      const codSeg = String(
+        data?.codigoSeguridad ||
+          data?.dCodSeg ||
+          Math.floor(100000000 + Math.random() * 900000000)
+      ).replace(/\D/g, '').padStart(9, '0').slice(0, 9);
+
+      const safeData = {
+        ...data,
+        codigoSeguridad: Number(codSeg),
+        dCodSeg: codSeg
+      };
+
+      let xml: string = await xmlgenLib.generateXMLDE(params, safeData);
 
       if (!xml || typeof xml !== 'string') {
         throw new Error('La librería xmlgen no retornó una cadena XML válida.');
       }
 
-      // Extracción del CDC (44 dígitos) del atributo Id del elemento <DE>
-      // Ej: <DE Id="01800699991001001000000122023101511234567890">
-      const matchCdc = xml.match(/<DE\s+[^>]*Id="([0-9]{44})"/i) || xml.match(/Id="([0-9]{44})"/i);
-      let cdc = matchCdc ? matchCdc[1] : '';
+      // Reparar <dCodSeg>undefined</dCodSeg> si xmlgen lo dejó vacío/undefined
+      xml = xml.replace(/<dCodSeg>(?:undefined|null|\s*)<\/dCodSeg>/gi, `<dCodSeg>${codSeg}</dCodSeg>`);
 
-      // Si por estructura personalizada viniera con prefijo o diferente regex
-      if (!cdc) {
-        const fallbackMatch = xml.match(/<DE\s+[^>]*Id="([^"]+)"/i);
-        if (fallbackMatch && fallbackMatch[1]) {
-          cdc = fallbackMatch[1].replace(/\D/g, '');
+      // Reparar Id del <DE> si contiene 'undefined' o 'null'
+      const matchDeId = xml.match(/<DE\s+[^>]*Id="([^"]+)"/i);
+      if (matchDeId && /undefined|null/i.test(matchDeId[1])) {
+        const rawId = matchDeId[1];
+        const baseSinDv = rawId.replace(/undefined|null/gi, '').slice(0, 43).padEnd(43, '0');
+
+        let sum = 0;
+        let k = 2;
+        for (let i = baseSinDv.length - 1; i >= 0; i--) {
+          sum += Number(baseSinDv[i]) * k;
+          k = k === 7 ? 2 : k + 1;
         }
+        const resto = sum % 11;
+        const dv = String(resto > 1 ? 11 - resto : 0);
+        const cdcReparado = `${baseSinDv}${dv}`;
+
+        xml = xml.replace(`Id="${rawId}"`, `Id="${cdcReparado}"`);
+        xml = xml.replace(/<dDVId>[^<]*<\/dDVId>/i, `<dDVId>${dv}</dDVId>`);
       }
 
-      return {
-        cdc,
-        xml
-      };
+      const matchCdc = xml.match(/<DE\s+[^>]*Id="([0-9]{44})"/i) || xml.match(/Id="([0-9]{44})"/i);
+      const cdc = matchCdc ? matchCdc[1] : '';
+
+      if (cdc.length !== 44) {
+        throw new Error(`CDC inválido tras generar XML (${cdc.length} dígitos): ${cdc}`);
+      }
+
+      return { cdc, xml };
     } catch (error: any) {
       throw new Error(`Error al generar Documento Electrónico SIFEN (v150): ${error.message || error}`);
     }
