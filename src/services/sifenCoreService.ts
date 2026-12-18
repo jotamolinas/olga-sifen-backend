@@ -74,13 +74,16 @@ export class SifenCoreService {
    * @param data Datos variables del documento (receptor, tipo factura, items, totales)
    * @returns Objeto con el CDC de 44 dígitos y el XML generado sin firmar
    */
- public static async generarDocumentoElectronico(params: any, data: any): Promise<GenerarDocumentoResponse> {
+public static async generarDocumentoElectronico(params: any, data: any): Promise<GenerarDocumentoResponse> {
     try {
       const codSeg = String(
         data?.codigoSeguridad ||
           data?.dCodSeg ||
           Math.floor(100000000 + Math.random() * 900000000)
-      ).replace(/\D/g, '').padStart(9, '0').slice(0, 9);
+      )
+        .replace(/\D/g, '')
+        .padStart(9, '0')
+        .slice(0, 9);
 
       const safeData = {
         ...data,
@@ -94,30 +97,18 @@ export class SifenCoreService {
         throw new Error('La librería xmlgen no retornó una cadena XML válida.');
       }
 
-      // Reparar <dCodSeg>undefined</dCodSeg> si xmlgen lo dejó vacío/undefined
-      xml = xml.replace(/<dCodSeg>(?:undefined|null|\s*)<\/dCodSeg>/gi, `<dCodSeg>${codSeg}</dCodSeg>`);
+      xml = xml.replace(
+        /<dCodSeg>(?:undefined|null|\s*)<\/dCodSeg>/gi,
+        `<dCodSeg>${codSeg}</dCodSeg>`
+      );
 
-      // Reparar Id del <DE> si contiene 'undefined' o 'null'
       const matchDeId = xml.match(/<DE\s+[^>]*Id="([^"]+)"/i);
       if (matchDeId && /undefined|null/i.test(matchDeId[1])) {
-        const rawId = matchDeId[1];
-        const baseSinDv = rawId.replace(/undefined|null/gi, '').slice(0, 43).padEnd(43, '0');
-
-        let sum = 0;
-        let k = 2;
-        for (let i = baseSinDv.length - 1; i >= 0; i--) {
-          sum += Number(baseSinDv[i]) * k;
-          k = k === 7 ? 2 : k + 1;
-        }
-        const resto = sum % 11;
-        const dv = String(resto > 1 ? 11 - resto : 0);
-        const cdcReparado = `${baseSinDv}${dv}`;
-
-        xml = xml.replace(`Id="${rawId}"`, `Id="${cdcReparado}"`);
-        xml = xml.replace(/<dDVId>[^<]*<\/dDVId>/i, `<dDVId>${dv}</dDVId>`);
+        throw new Error(`La librería xmlgen generó un Id de <DE> inválido: ${matchDeId[1]}`);
       }
 
-      const matchCdc = xml.match(/<DE\s+[^>]*Id="([0-9]{44})"/i) || xml.match(/Id="([0-9]{44})"/i);
+      const matchCdc =
+        xml.match(/<DE\s+[^>]*Id="([0-9]{44})"/i) || xml.match(/Id="([0-9]{44})"/i);
       const cdc = matchCdc ? matchCdc[1] : '';
 
       if (cdc.length !== 44) {
@@ -126,7 +117,9 @@ export class SifenCoreService {
 
       return { cdc, xml };
     } catch (error: any) {
-      throw new Error(`Error al generar Documento Electrónico SIFEN (v150): ${error.message || error}`);
+      throw new Error(
+        `Error al generar Documento Electrónico SIFEN (v150): ${error.message || error}`
+      );
     }
   }
 
@@ -370,41 +363,53 @@ export class SifenCoreService {
     qrUrl = qrUrl.replace(/undefined/g, '0001').replace(/null/g, '0001');
 
     // 3. Preparar estructura canónica para el renderizado del KUDE (Representación Gráfica del DE)
+   const extraerTag = (tag: string, fallback: string): string => {
+      const m = xmlFirmado.match(new RegExp(`<${tag}>([^<]+)</${tag}>`, 'i'));
+      return m ? m[1].trim() : fallback;
+    };
+
+    const totGral = Number(extraerTag('dTotGralOpe', '100000')) || 100000;
+    const totIva = Number(extraerTag('dTotIVA', '9091')) || 9091;
+    const sub10 = Number(extraerTag('dSub10', String(totGral))) || totGral;
+    const iva10 = Number(extraerTag('dIVA10', String(totIva))) || totIva;
+    const rucRecXml = extraerTag('dRucRec', extraerTag('dNumIDRec', '44444401-7'));
+    const nomRecXml = extraerTag('dNomRec', 'CLIENTE PRUEBA S.A.');
+
     const kudeData = {
       cdc,
       tipoDocumento: 'Factura Electrónica',
-      timbradoNumero: '12567890',
-      establecimiento: '001',
-      puntoExpedicion: '001',
-      numeroDocumento: '0000001',
-      fechaEmision: new Date().toISOString(),
+      timbradoNumero: extraerTag('dNumTim', '12567890'),
+      establecimiento: extraerTag('dEst', '001'),
+      puntoExpedicion: extraerTag('dPunExp', '001'),
+      numeroDocumento: extraerTag('dNumDoc', '0000001'),
+      fechaEmision: extraerTag('dFeEmiDE', new Date().toISOString()),
       condicionVenta: 'Contado',
-      moneda: 'PYG',
+      moneda: extraerTag('cMoneOpe', 'PYG'),
       emisor: {
         ruc: opciones?.empresa?.ruc || '80012345-6',
         razonSocial: opciones?.empresa?.razonSocial || 'EMPRESA DEMO S.A.',
-        nombreFantasia: opciones?.empresa?.nombreFantasia || opciones?.empresa?.razonSocial || 'DEMO SIFEN',
+        nombreFantasia:
+          opciones?.empresa?.nombreFantasia || opciones?.empresa?.razonSocial || 'DEMO SIFEN',
         direccion: opciones?.empresa?.direccion || 'Avda. Mariscal López 1234',
         telefono: opciones?.empresa?.telefono || '021-123456',
         correo: opciones?.empresa?.correo || 'facturacion@empresa.com.py'
       },
       receptor: {
-        ruc: '44444401-7',
-        razonSocial: 'CLIENTE PRUEBA S.A.',
-        direccion: 'Calle Palma 456',
+        ruc: rucRecXml,
+        razonSocial: nomRecXml,
+        direccion: extraerTag('dDirRec', 'Calle Palma 456'),
         telefono: '021-654321'
       },
       totales: {
-        subtotalExento: 0,
-        subtotal5: 0,
-        subtotal10: 100000,
-        totalIva5: 0,
-        totalIva10: 9091,
-        totalIva: 9091,
-        totalGeneral: 100000,
+        subtotalExento: Number(extraerTag('dSubExe', '0')) || 0,
+        subtotal5: Number(extraerTag('dSub5', '0')) || 0,
+        subtotal10: sub10,
+        totalIva5: Number(extraerTag('dIVA5', '0')) || 0,
+        totalIva10: iva10,
+        totalIva: totIva,
+        totalGeneral: totGral,
         totalEnLetras: 'CIEN MIL GUARANIES'
       },
-      // Datos de aprobación explícitos para SIFEN y KUDE
       datosAprobacion: {
         numeroProtocolo: dProtAut || '987654321',
         dProtAut: dProtAut || '987654321',
