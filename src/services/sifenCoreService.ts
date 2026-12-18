@@ -75,46 +75,86 @@ export class SifenCoreService {
    * @returns Objeto con el CDC de 44 dígitos y el XML generado sin firmar
    */
 public static async generarDocumentoElectronico(params: any, data: any): Promise<GenerarDocumentoResponse> {
-    const codSeg = String(
-      data?.codigoSeguridad ||
-        data?.dCodSeg ||
-        data?.seguridad?.codigoSeguridad ||
-        Math.floor(100000000 + Math.random() * 900000000)
-    )
-      .replace(/\D/g, '')
-      .padStart(9, '0')
-      .slice(0, 9);
+    try {
+      const codSeg = String(
+        data?.codigoSeguridad ||
+          data?.dCodSeg ||
+          Math.floor(100000000 + Math.random() * 900000000)
+      )
+        .replace(/\D/g, '')
+        .padStart(9, '0')
+        .slice(0, 9);
 
-    const safeParams = {
-      ...params,
-      ruc: String(params?.ruc || '').trim(),
-      dveruc: String(params?.dveruc || params?.ruc?.split('-')?.[1] || '1').trim(),
-      codigoSeguridad: codSeg
-    };
+      const safeData = {
+        ...data,
+        codigoSeguridad: Number(codSeg),
+        dCodSeg: codSeg
+      };
 
-    const safeData = {
-      ...data,
-      codigoSeguridad: Number(codSeg),
-      dCodSeg: codSeg,
-      seguridad: { ...(data?.seguridad || {}), codigoSeguridad: codSeg }
-    };
+      let xml: string = await xmlgenLib.generateXMLDE(params, safeData);
 
-    const xml: string = await xmlgenLib.generateXMLDE(safeParams, safeData);
+      if (!xml || typeof xml !== 'string') {
+        throw new Error('La librería xmlgen no retornó una cadena XML válida.');
+      }
 
-    if (!xml || typeof xml !== 'string') {
-      throw new Error('La librería xmlgen no retornó una cadena XML válida.');
-    }
+      xml = xml.replace(
+        /<dCodSeg>(?:undefined|null|\s*)<\/dCodSeg>/gi,
+        `<dCodSeg>${codSeg}</dCodSeg>`
+      );
 
-    const matchDeId = xml.match(/<DE\s+[^>]*Id="([^"]+)"/i);
-    const rawId = matchDeId ? matchDeId[1] : '';
+      const matchDe = xml.match(/<DE\s+[^>]*Id="([^"]+)"/i);
+      if (matchDe) {
+        const idActual = matchDe[1];
+        const rucBase = String(params?.ruc || '0')
+          .split('-')[0]
+          .replace(/\D/g, '')
+          .padStart(8, '0')
+          .slice(0, 8);
+        const dvRuc = String(
+          params?.dveruc || params?.ruc?.split('-')?.[1] || '0'
+        )
+          .replace(/\D/g, '')
+          .slice(0, 1) || '0';
 
-    if (!rawId || /undefined|null/i.test(rawId) || !/^[0-9]{44}$/.test(rawId)) {
+        const tipoDe = String(data?.tipoDocumento || '1').padStart(2, '0').slice(0, 2);
+        const est = String(data?.establecimiento || '001').replace(/\D/g, '').padStart(3, '0').slice(0, 3);
+        const pun = String(data?.punto || '001').replace(/\D/g, '').padStart(3, '0').slice(0, 3);
+        const num = String(data?.numero || '1').replace(/\D/g, '').padStart(7, '0').slice(0, 7);
+        const tipoCont = String(params?.tipoContribuyente || '2').slice(0, 1);
+        const fechaRaw = String(data?.fecha || data?.dFeEmiDE || new Date().toISOString().slice(0, 10));
+        const fecha8 = fechaRaw.replace(/\D/g, '').slice(0, 8).padEnd(8, '0');
+        const tipoEmision = String(data?.tipoEmision || '1').slice(0, 1);
+
+        const base43 = `${tipoDe}${rucBase}${dvRuc}${est}${pun}${num}${tipoCont}${fecha8}${tipoEmision}${codSeg}`.slice(0, 43);
+
+        let sum = 0;
+        let k = 2;
+        for (let i = base43.length - 1; i >= 0; i--) {
+          sum += Number(base43[i]) * k;
+          k = k === 7 ? 2 : k + 1;
+        }
+        const resto = sum % 11;
+        const dvCdc = String(resto > 1 ? 11 - resto : 0);
+        const cdcArmado = `${base43}${dvCdc}`;
+
+        xml = xml.replace(`Id="${idActual}"`, `Id="${cdcArmado}"`);
+        xml = xml.replace(/<dDVId>[^<]*<\/dDVId>/i, `<dDVId>${dvCdc}</dDVId>`);
+      }
+
+      const matchCdc =
+        xml.match(/<DE\s+[^>]*Id="([0-9]{44})"/i) || xml.match(/Id="([0-9]{44})"/i);
+      const cdc = matchCdc ? matchCdc[1] : '';
+
+      if (cdc.length !== 44) {
+        throw new Error(`CDC inválido tras generar XML (${cdc.length} dígitos): ${cdc}`);
+      }
+
+      return { cdc, xml };
+    } catch (error: any) {
       throw new Error(
-        `xmlgen Id inválido (${rawId}) | keysData=${Object.keys(safeData || {}).join(',')} | ruc=${safeParams.ruc} dv=${safeParams.dveruc}`
+        `Error al generar Documento Electrónico SIFEN (v150): ${error.message || error}`
       );
     }
-
-    return { cdc: rawId, xml };
   }
 
   /**
