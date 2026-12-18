@@ -1,278 +1,182 @@
-/**
- * Estructura de datos de prueba oficial, validada y definitiva para SIFEN v150 (Paraguay).
- * Cumple con todos los requerimientos técnicos y de esquema de la DNIT / SET:
- * - Emisor (params): Actividades económicas (69101), timbrado y establecimientos con códigos oficiales.
- * - Ubicación geográfica paraguaya correcta: Capital (Dpto 1, Distrito 1, Ciudad 1 - ASUNCION).
- * - Desfase temporal estricto: La fecha de la factura (fecha / dFeEmiDE) es exactamente 10 minutos
- *   antes que la fecha de envío/firma (fechaEnvio / fecFirma). Nunca comparten la misma marca de tiempo.
- * - Cliente no contribuyente estricto:
- *   { contribuyente: false, tipoOperacion: 2, razonSocial: 'JUAN CARLOS PEREZ', documentoTipo: 1,
- *     documentoNumero: '1234567', ruc: '1234567-8', direccion: 'Av. Espana', numeroCasa: '500',
- *     departamento: 1, distrito: 1, ciudad: 1, pais: 'PRY', paisDescripcion: 'Paraguay' }
- * - Nodo data.factura explícito con presencia: 1 (operación presencial) y fechaEnvio.
- * - Condición: Contado (tipo: 1) con desglose en efectivo.
- * - Ítems notariales: Tasa IVA 10% con ivaProporcion: 100 obligatorio en v150.
- */
-
 export interface SifenParamsAndData {
   params: any;
   data: any;
 }
 
+function generarCodigoSeguridad9Digitos(): number {
+  return Math.floor(100000000 + Math.random() * 900000000);
+}
+
+function calcularDvRucParaguay(rucBase: string): string {
+  const clean = String(rucBase || '').replace(/\D/g, '');
+  if (!clean) return '1';
+  let total = 0;
+  let k = 2;
+  for (let i = clean.length - 1; i >= 0; i--) {
+    total += Number(clean[i]) * k;
+    k = k === 7 ? 2 : k + 1;
+  }
+  const resto = total % 11;
+  const dv = resto > 1 ? 11 - resto : 0;
+  return String(dv);
+}
+
 export function obtenerDatosPruebaSifenV150(inputBody: any = {}): SifenParamsAndData {
   const now = new Date();
-  
-  // 1. Marca de tiempo actual de Envío / Firma digital (fechaEnvio / fecFirma)
-  const fechaEnvioFirmaDate = now;
-  const fechaEnvioIso = fechaEnvioFirmaDate.toISOString().split('.')[0]; // 'YYYY-MM-DDTHH:mm:ss'
+  const fechaEnvioIso = now.toISOString().split('.')[0];
+  const fechaFacturaIso = new Date(now.getTime() - 10 * 60 * 1000).toISOString().split('.')[0];
 
-  // 2. Marca de tiempo de la Factura / Emisión: EXACTAMENTE 10 minutos antes (dFeEmiDE / fecha)
-  const fechaFacturaDate = new Date(fechaEnvioFirmaDate.getTime() - 10 * 60 * 1000);
-  const fechaFacturaIso = fechaFacturaDate.toISOString().split('.')[0]; // 'YYYY-MM-DDTHH:mm:ss'
+  const userParams = inputBody?.params || inputBody?.emisor || {};
+  const rucRaw = String(userParams.ruc || inputBody?.ruc || '80012345-6').trim();
+  const rucBase = rucRaw.split('-')[0].replace(/\D/g, '') || '80012345';
+  const dvCalculado = String(userParams.dveruc || rucRaw.split('-')[1] || calcularDvRucParaguay(rucBase));
 
-  // Parámetros estáticos del Contribuyente Emisor (Escribanía Notarial)
-  const defaultParams = {
+  const params = {
     version: 150,
     sincronico: 'S',
-    tipoContribuyente: 2, // 2: Persona Jurídica / Entidad con RUC
-    tipoRegimen: 8,       // 8: Régimen General
-    ruc: '80012345-6',
-    dveruc: '1',
-    razonSocial: 'Escribanía Notarial Dra. Olga Benítez - Registro Notarial N° 12',
-    nombreFantasia: 'Escribanía Notarial Olga Benítez',
-    actividadesEconomicas: [
-      {
-        codigo: '69101',
-        descripcion: 'Actividades jurídicas y notariales'
-      }
-    ],
-    timbradoNumero: '12567890',
-    timbradoFecha: '2026-01-01',
-    establecimientos: [
-      {
-        codigo: '001',
-        direccion: 'Avda. Mariscal López c/ San Martín',
-        numeroCasa: '1234',
-        complementoDireccion1: 'Edificio Plaza Notarial',
-        complementoDireccion2: 'Piso 2, Oficina 201',
-        departamento: 1,
-        departamentoDescripcion: 'CAPITAL',
-        distrito: 1,
-        distritoDescripcion: 'ASUNCION (DISTRITO)',
-        ciudad: 1,
-        ciudadDescripcion: 'ASUNCION (DISTRITO)',
-        telefono: '021600000',
-        email: 'notaria.olga@gmail.com',
-        denominacion: 'Casa Matriz Escribanía'
-      }
-    ]
+    tipoContribuyente: Number(userParams.tipoContribuyente || 2),
+    tipoRegimen: Number(userParams.tipoRegimen || 8),
+    ruc: `${rucBase}-${dvCalculado}`,
+    rucSinDv: rucBase,
+    dveruc: dvCalculado,
+    razonSocial: String(userParams.razonSocial || 'Escribanía Notarial Dra. Olga Benítez - Registro Notarial N° 12'),
+    nombreFantasia: String(userParams.nombreFantasia || userParams.razonSocial || 'Escribanía Notarial Olga Benítez'),
+    actividadesEconomicas:
+      Array.isArray(userParams.actividadesEconomicas) && userParams.actividadesEconomicas.length > 0
+        ? userParams.actividadesEconomicas
+        : [{ codigo: '69101', descripcion: 'Actividades jurídicas y notariales' }],
+    timbradoNumero: String(userParams.timbradoNumero || '12567890'),
+    timbradoFecha: String(userParams.timbradoFecha || '2026-01-01'),
+    establecimientos:
+      Array.isArray(userParams.establecimientos) && userParams.establecimientos.length > 0
+        ? userParams.establecimientos
+        : [
+            {
+              codigo: '001',
+              direccion: 'Avda. Mariscal López c/ San Martín',
+              numeroCasa: '1234',
+              complementoDireccion1: 'Edificio Plaza Notarial',
+              complementoDireccion2: 'Piso 2, Oficina 201',
+              departamento: 1,
+              departamentoDescripcion: 'CAPITAL',
+              distrito: 1,
+              distritoDescripcion: 'ASUNCION (DISTRITO)',
+              ciudad: 1,
+              ciudadDescripcion: 'ASUNCION (DISTRITO)',
+              telefono: '021600000',
+              email: 'notaria.olga@gmail.com',
+              denominacion: 'Casa Matriz Escribanía'
+            }
+          ]
   };
 
-  // Cliente No Contribuyente (Estructura Estricta requerida por SIFEN v150)
-  const defaultClienteNoContribuyente = {
-    contribuyente: false,
-    tipoOperacion: 2,
-    razonSocial: 'JUAN CARLOS PEREZ',
-    documentoTipo: 1,
-    documentoNumero: '1234567',
-    ruc: '1234567-8',
-    direccion: 'Av. Espana',
-    numeroCasa: '500',
-    departamento: 1,
-    distrito: 1,
-    ciudad: 1,
-    pais: 'PRY',
-    paisDescripcion: 'Paraguay',
-    // Compatibilidad adicional bidireccional
-    tipoDocumento: 1,
-    numeroDocumento: '1234567'
+  const userData = inputBody?.data || {};
+  const userCliente = userData.cliente || inputBody?.cliente || {};
+  const cliente = {
+    contribuyente: Boolean(userCliente.contribuyente ?? false),
+    tipoOperacion: Number(userCliente.tipoOperacion || 2),
+    razonSocial: String(userCliente.razonSocial || 'JUAN CARLOS PEREZ'),
+    documentoTipo: Number(userCliente.documentoTipo || 1),
+    documentoNumero: String(userCliente.documentoNumero || userCliente.numeroDocumento || '1234567'),
+    ruc: String(userCliente.ruc || '1234567-8'),
+    direccion: String(userCliente.direccion || 'Av. Espana'),
+    numeroCasa: String(userCliente.numeroCasa || '500'),
+    departamento: Number(userCliente.departamento || 1),
+    distrito: Number(userCliente.distrito || 1),
+    ciudad: Number(userCliente.ciudad || 1),
+    pais: String(userCliente.pais || 'PRY'),
+    paisDescripcion: String(userCliente.paisDescripcion || 'Paraguay'),
+    tipoDocumento: Number(userCliente.tipoDocumento || 1),
+    numeroDocumento: String(userCliente.numeroDocumento || userCliente.documentoNumero || '1234567')
   };
 
-  // Ítems notariales con ivaProporcion: 100 obligatorio en v150
-  const defaultItems = [
-    {
-      codigo: 'HON-001',
-      descripcion: 'Honorarios notariales por protocolización y escrituración pública',
-      observacion: 'Escritura pública de transferencia de inmueble',
-      partidaArancelaria: 0,
-      ncm: 0,
-      unidadMedida: 77, // UNI (Unidad)
-      cantidad: 1,
-      precioUnitario: 1500000,
-      cambio: 0,
-      descuento: 0,
-      anticipo: 0,
-      pais: 'PRY',
-      paisDescripcion: 'Paraguay',
-      tolerancia: 0,
-      toleranciaCantidad: 0,
-      toleranciaPorcentaje: 0,
-      cdcAnticipo: 0,
-      ivaTipo: 1,        // 1: Gravado IVA
-      ivaBase: 100,      // Retrocompatibilidad
-      ivaProporcion: 100,// Exigido y validado en v150
-      iva: 10            // Tasa IVA 10%
-    },
-    {
-      codigo: 'CERT-002',
-      descripcion: 'Certificación notarial de firmas y documentos',
-      observacion: 'Certificación de firmas de comparecientes en contrato privado',
-      partidaArancelaria: 0,
-      ncm: 0,
-      unidadMedida: 77,
-      cantidad: 1,
-      precioUnitario: 150000,
-      cambio: 0,
-      descuento: 0,
-      anticipo: 0,
-      pais: 'PRY',
-      paisDescripcion: 'Paraguay',
-      tolerancia: 0,
-      toleranciaCantidad: 0,
-      toleranciaPorcentaje: 0,
-      cdcAnticipo: 0,
-      ivaTipo: 1,
-      ivaBase: 100,
-      ivaProporcion: 100,
-      iva: 10
-    }
-  ];
+  const rawItems =
+    Array.isArray(userData.items) && userData.items.length > 0
+      ? userData.items
+      : Array.isArray(inputBody?.items) && inputBody.items.length > 0
+        ? inputBody.items
+        : [
+            {
+              codigo: 'HON-001',
+              descripcion: 'Honorarios notariales por protocolización y escrituración pública',
+              observacion: 'Escritura pública de transferencia de inmueble',
+              unidadMedida: 77,
+              cantidad: 1,
+              precioUnitario: 1500000,
+              ivaTipo: 1,
+              ivaBase: 100,
+              ivaProporcion: 100,
+              iva: 10
+            },
+            {
+              codigo: 'CERT-002',
+              descripcion: 'Certificación notarial de firmas y documentos',
+              observacion: 'Certificación de firmas de comparecientes en contrato privado',
+              unidadMedida: 77,
+              cantidad: 1,
+              precioUnitario: 150000,
+              ivaTipo: 1,
+              ivaBase: 100,
+              ivaProporcion: 100,
+              iva: 10
+            }
+          ];
 
-  // Condición de pago (Contado en Efectivo)
-  const defaultCondicion = {
-    tipo: 1, // 1: Contado
-    entregas: [
-      {
-        tipo: 1, // 1: Efectivo
-        tipoDescripcion: 'Efectivo',
-        monto: 1650000,
-        moneda: 'PYG'
-      }
-    ]
-  };
-
-  // Nodo específico data.factura exigido en v150
-  const defaultFactura = {
-    presencia: 1,           // 1: Operación presencial
-    fechaEnvio: fechaEnvioIso
-  };
-
-  // Factura Electrónica (data)
-  const defaultData = {
-    tipoDocumento: 1,       // 1: Factura Electrónica
-    establecimiento: '001',
-    punto: '001',
-    numero: 1,
-    descripcion: 'Servicios Notariales y Protocolización',
-    observacion: 'Facturación Electrónica SIFEN v150',
-    fecha: fechaFacturaIso, // Exactamente 10 minutos antes que fechaEnvio / fecFirma
-    dFeEmiDE: fechaFacturaIso,
-    fecFirma: fechaEnvioIso,
-    tipoEmision: 1,         // 1: Normal
-    tipoTransaccion: 1,     // 1: Venta de bienes / servicios
-    tipoImpuesto: 1,        // 1: IVA
-    moneda: 'PYG',
-    presencia: 1,           // 1: Operación presencial
-    factura: defaultFactura,
-    cliente: defaultClienteNoContribuyente,
-    condicion: defaultCondicion,
-    items: defaultItems
-  };
-
-  // Si no se proporcionó cuerpo o está vacío {}, devuelve el payload validado completo
-  if (!inputBody || Object.keys(inputBody).length === 0) {
-    return {
-      params: defaultParams,
-      data: defaultData
-    };
-  }
-
-  // Fusión inteligente preservando todos los campos obligatorios
-  const userParams = inputBody.params || inputBody.emisor || {};
-  const userData = inputBody.data || {};
-
-  const mergedParams = {
-    ...defaultParams,
-    ...userParams,
-    actividadesEconomicas: (userParams.actividadesEconomicas && userParams.actividadesEconomicas.length > 0)
-      ? userParams.actividadesEconomicas
-      : defaultParams.actividadesEconomicas,
-    establecimientos: (userParams.establecimientos && userParams.establecimientos.length > 0)
-      ? userParams.establecimientos
-      : defaultParams.establecimientos
-  };
-
-  const userCliente = userData.cliente || inputBody.cliente || {};
-  const mergedCliente = {
-    ...defaultClienteNoContribuyente,
-    ...userCliente,
-    documentoTipo: userCliente.documentoTipo !== undefined ? userCliente.documentoTipo : defaultClienteNoContribuyente.documentoTipo,
-    documentoNumero: userCliente.documentoNumero || userCliente.numeroDocumento || defaultClienteNoContribuyente.documentoNumero,
-    ruc: userCliente.ruc || defaultClienteNoContribuyente.ruc,
-    tipoDocumento: userCliente.tipoDocumento !== undefined ? userCliente.tipoDocumento : defaultClienteNoContribuyente.documentoTipo,
-    numeroDocumento: userCliente.numeroDocumento || userCliente.documentoNumero || defaultClienteNoContribuyente.documentoNumero
-  };
-
-  const userFactura = userData.factura || inputBody.factura || {};
-  const mergedFactura = {
-    ...defaultFactura,
-    ...userFactura,
-    presencia: userFactura.presencia !== undefined ? userFactura.presencia : 1,
-    fechaEnvio: userFactura.fechaEnvio || defaultFactura.fechaEnvio
-  };
-
-  // Garantizar que la fecha de la factura NUNCA sea idéntica a la fecha de envío/firma
-  let fechaFacturaFinal = userData.fecha || inputBody.fecha || defaultData.fecha;
-  const fechaEnvioFinal = mergedFactura.fechaEnvio;
-
-  if (fechaFacturaFinal === fechaEnvioFinal) {
-    const envioDate = new Date(fechaEnvioFinal.includes('T') ? fechaEnvioFinal : `${fechaEnvioFinal}T12:00:00`);
-    fechaFacturaFinal = new Date(envioDate.getTime() - 10 * 60 * 1000).toISOString().split('.')[0];
-  }
-
-  const userItems = (userData.items && userData.items.length > 0)
-    ? userData.items
-    : (inputBody.items && inputBody.items.length > 0 ? inputBody.items : defaultItems);
-
-  const mergedItems = userItems.map((item: any, index: number) => ({
-    codigo: item.codigo || `ITEM-${index + 1}`,
-    descripcion: item.descripcion || 'Servicio Notarial Profesional',
-    observacion: item.observacion || '',
-    partidaArancelaria: item.partidaArancelaria || 0,
-    ncm: item.ncm || 0,
-    unidadMedida: item.unidadMedida || 77,
-    cantidad: item.cantidad || 1,
-    precioUnitario: item.precioUnitario || 100000,
-    cambio: item.cambio || 0,
-    descuento: item.descuento || 0,
-    anticipo: item.anticipo || 0,
-    pais: item.pais || 'PRY',
-    paisDescripcion: item.paisDescripcion || 'Paraguay',
-    tolerancia: item.tolerancia || 0,
-    toleranciaCantidad: item.toleranciaCantidad || 0,
-    toleranciaPorcentaje: item.toleranciaPorcentaje || 0,
-    cdcAnticipo: item.cdcAnticipo || 0,
-    ivaTipo: item.ivaTipo || 1,
-    ivaBase: item.ivaBase !== undefined ? item.ivaBase : 100,
-    ivaProporcion: item.ivaProporcion !== undefined ? item.ivaProporcion : 100,
-    iva: item.iva !== undefined ? item.iva : 10
+  const items = rawItems.map((item: any, idx: number) => ({
+    codigo: String(item.codigo || `ITEM-${idx + 1}`),
+    descripcion: String(item.descripcion || 'Servicio Notarial Profesional'),
+    observacion: String(item.observacion || ''),
+    partidaArancelaria: Number(item.partidaArancelaria || 0),
+    ncm: Number(item.ncm || 0),
+    unidadMedida: Number(item.unidadMedida || 77),
+    cantidad: Number(item.cantidad || 1),
+    precioUnitario: Number(item.precioUnitario || 100000),
+    cambio: Number(item.cambio || 0),
+    descuento: Number(item.descuento || 0),
+    anticipo: Number(item.anticipo || 0),
+    pais: String(item.pais || 'PRY'),
+    paisDescripcion: String(item.paisDescripcion || 'Paraguay'),
+    tolerancia: Number(item.tolerancia || 0),
+    toleranciaCantidad: Number(item.toleranciaCantidad || 0),
+    toleranciaPorcentaje: Number(item.toleranciaPorcentaje || 0),
+    cdcAnticipo: Number(item.cdcAnticipo || 0),
+    ivaTipo: Number(item.ivaTipo || 1),
+    ivaBase: Number(item.ivaBase ?? 100),
+    ivaProporcion: Number(item.ivaProporcion ?? 100),
+    iva: Number(item.iva ?? 10)
   }));
 
-  const mergedData = {
-    ...defaultData,
-    ...userData,
-    fecha: fechaFacturaFinal,
-    dFeEmiDE: fechaFacturaFinal,
-    fecFirma: fechaEnvioFinal,
-    presencia: userData.presencia !== undefined ? userData.presencia : 1,
-    factura: mergedFactura,
-    cliente: mergedCliente,
-    condicion: userData.condicion || inputBody.condicion || defaultCondicion,
-    items: mergedItems
+  const totalItems = items.reduce((acc: number, it: any) => acc + Number(it.cantidad) * Number(it.precioUnitario), 0);
+  const codigoSeguridad = generarCodigoSeguridad9Digitos();
+
+  const data = {
+    tipoDocumento: Number(userData.tipoDocumento || 1),
+    establecimiento: String(userData.establecimiento || params.establecimientos[0].codigo || '001'),
+    punto: String(userData.punto || '001'),
+    numero: Number(userData.numero || 1),
+    codigoSeguridad,
+    dCodSeg: String(codigoSeguridad),
+    descripcion: String(userData.descripcion || 'Servicios Notariales y Protocolización'),
+    observacion: String(userData.observacion || 'Facturación Electrónica SIFEN v150'),
+    fecha: fechaFacturaIso,
+    dFeEmiDE: fechaFacturaIso,
+    fecFirma: fechaEnvioIso,
+    tipoEmision: Number(userData.tipoEmision || 1),
+    tipoTransaccion: Number(userData.tipoTransaccion || 1),
+    tipoImpuesto: Number(userData.tipoImpuesto || 1),
+    moneda: String(userData.moneda || 'PYG'),
+    presencia: Number(userData.presencia ?? 1),
+    factura: {
+      presencia: Number(userData.factura?.presencia ?? 1),
+      fechaEnvio: fechaEnvioIso
+    },
+    cliente,
+    condicion: userData.condicion || {
+      tipo: 1,
+      entregas: [{ tipo: 1, tipoDescripcion: 'Efectivo', monto: totalItems, moneda: 'PYG' }]
+    },
+    items
   };
 
-  return {
-    params: mergedParams,
-    data: mergedData
-  };
+  return { params, data };
 }
