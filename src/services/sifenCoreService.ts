@@ -282,9 +282,14 @@ public static async generarDocumentoElectronico(params: any, data: any): Promise
         timeout: 45000
       };
 
+      const xmlParaEnviar = (xmlConQR || xmlFirmado || '').trim();
+      if (!xmlParaEnviar.includes('<rDE') || !xmlParaEnviar.includes('<Signature')) {
+        throw new Error('XML firmado incompleto antes de llamar a setApiLib.recibe.');
+      }
+
       const respuestaSet = await setApiLib.recibe(
         idEnvio,
-        xmlFirmado,
+        xmlParaEnviar,
         env,
         certPath,
         password,
