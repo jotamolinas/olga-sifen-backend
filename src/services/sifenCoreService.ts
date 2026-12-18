@@ -599,7 +599,9 @@ const forgeModule: any = await import(forgeModuleName);
       `</rEnviDe>` +
       `</env:Body>` +
       `</env:Envelope>`;
-
+const { validateSifenXml } = await import('./sifenSchemaValidator.js');
+    const valDe = validateSifenXml(xmlLimpio, 'siRecepDE');
+    console.log('🧪 Validación XSD siRecepDE:', JSON.stringify(valDe, null, 2));
     console.log(
       `📤 Sobre SOAP listo [bytes: ${Buffer.byteLength(soapEnvelope, 'utf8')}] [incluyeQR: ${xmlLimpio.includes('<gCamFuFD>')}] [dFecEmNR: ${(xmlLimpio.match(/<dFecEmNR>([^<]+)<\/dFecEmNR>/i) || [])[1] || 'N/A'}]`
     );
