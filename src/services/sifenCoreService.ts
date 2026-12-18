@@ -91,7 +91,7 @@ export class SifenCoreService {
       };
 
       let xml: string = await xmlgenLib.generateXMLDE(params, safeData);
-xml = xml.replace(/<(\/?)dTotDescGlotem>/gi, '<$1dTotDescGlobal>');
+xml = xml.replace(/<dTotDescGlotem>[^<]*<\/dTotDescGlotem>/gi, '');
       if (!xml || typeof xml !== 'string') {
         throw new Error('La librería xmlgen no retornó una cadena XML válida.');
       }
