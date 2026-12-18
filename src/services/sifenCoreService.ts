@@ -58,23 +58,21 @@ export interface OpcionesTransmision {
 }
 
 /**
- * Servicio central para la integración con las librerías oficiales de Facturación Electrónica SIFEN (Paraguay).
+ * Servicio central para la integración con Facturación Electrónica SIFEN (Paraguay).
  * Encapsula:
  * - facturacionelectronicapy-xmlgen: Generación del XML DE v150 y cálculo del CDC (44 dígitos).
  * - facturacionelectronicapy-xmlsign: Firma digital XMLDSig con certificado .p12 / .pfx.
  * - facturacionelectronicapy-qrgen: Inserción del código QR oficial para el contribuyente.
- * - facturacionelectronicapy-setapi: Conexión con los Web Services de la DNIT / SET.
+ * - Transmisión directa SOAP mTLS a los Web Services de la DNIT / SET.
  */
 export class SifenCoreService {
   /**
    * Genera el Documento Electrónico (DE) v150 a partir de parámetros del emisor y datos del documento.
-   * Extrae automáticamente el CDC (Código de Control de 44 dígitos) del atributo Id del nodo <DE>.
-   * 
-   * @param params Parámetros generales y estáticos del contribuyente emisor (RUC, timbrado, etc.)
-   * @param data Datos variables del documento (receptor, tipo factura, items, totales)
-   * @returns Objeto con el CDC de 44 dígitos y el XML generado sin firmar
    */
-public static async generarDocumentoElectronico(params: any, data: any): Promise<GenerarDocumentoResponse> {
+  public static async generarDocumentoElectronico(
+    params: any,
+    data: any
+  ): Promise<GenerarDocumentoResponse> {
     try {
       const codSeg = String(
         data?.codigoSeguridad ||
@@ -110,22 +108,36 @@ public static async generarDocumentoElectronico(params: any, data: any): Promise
           .replace(/\D/g, '')
           .padStart(8, '0')
           .slice(0, 8);
-        const dvRuc = String(
-          params?.dveruc || params?.ruc?.split('-')?.[1] || '0'
-        )
-          .replace(/\D/g, '')
-          .slice(0, 1) || '0';
+        const dvRuc =
+          String(params?.dveruc || params?.ruc?.split('-')?.[1] || '0')
+            .replace(/\D/g, '')
+            .slice(0, 1) || '0';
 
         const tipoDe = String(data?.tipoDocumento || '1').padStart(2, '0').slice(0, 2);
-        const est = String(data?.establecimiento || '001').replace(/\D/g, '').padStart(3, '0').slice(0, 3);
-        const pun = String(data?.punto || '001').replace(/\D/g, '').padStart(3, '0').slice(0, 3);
-        const num = String(data?.numero || '1').replace(/\D/g, '').padStart(7, '0').slice(0, 7);
+        const est = String(data?.establecimiento || '001')
+          .replace(/\D/g, '')
+          .padStart(3, '0')
+          .slice(0, 3);
+        const pun = String(data?.punto || '001')
+          .replace(/\D/g, '')
+          .padStart(3, '0')
+          .slice(0, 3);
+        const num = String(data?.numero || '1')
+          .replace(/\D/g, '')
+          .padStart(7, '0')
+          .slice(0, 7);
         const tipoCont = String(params?.tipoContribuyente || '2').slice(0, 1);
-        const fechaRaw = String(data?.fecha || data?.dFeEmiDE || new Date().toISOString().slice(0, 10));
+        const fechaRaw = String(
+          data?.fecha || data?.dFeEmiDE || new Date().toISOString().slice(0, 10)
+        );
         const fecha8 = fechaRaw.replace(/\D/g, '').slice(0, 8).padEnd(8, '0');
         const tipoEmision = String(data?.tipoEmision || '1').slice(0, 1);
 
-        const base43 = `${tipoDe}${rucBase}${dvRuc}${est}${pun}${num}${tipoCont}${fecha8}${tipoEmision}${codSeg}`.slice(0, 43);
+        const base43 =
+          `${tipoDe}${rucBase}${dvRuc}${est}${pun}${num}${tipoCont}${fecha8}${tipoEmision}${codSeg}`.slice(
+            0,
+            43
+          );
 
         let sum = 0;
         let k = 2;
@@ -159,11 +171,6 @@ public static async generarDocumentoElectronico(params: any, data: any): Promise
 
   /**
    * Firma digitalmente el archivo XML utilizando un certificado .p12 / .pfx y su contraseña.
-   * 
-   * @param xml Cadena XML sin firmar generada previamente
-   * @param certBufferOrPath Ruta al archivo del certificado en disco o Buffer en memoria
-   * @param password Contraseña desencriptada del certificado digital
-   * @returns Cadena con el XML firmado digitalmente
    */
   public static async firmarDocumento(
     xml: string,
@@ -172,28 +179,26 @@ public static async generarDocumentoElectronico(params: any, data: any): Promise
   ): Promise<string> {
     inicializarMonkeyPatchXmlSign();
     try {
-      // Intento 1: firma con nativeEncoding true
       const xmlFirmado: string = await xmlsignLib.signXML(xml, certBufferOrPath, password, true);
       return xmlFirmado;
     } catch (error: any) {
       try {
-        // Intento 2: fallback sin el 4to parámetro
-        const xmlFirmadoFallback: string = await xmlsignLib.signXML(xml, certBufferOrPath, password);
+        const xmlFirmadoFallback: string = await xmlsignLib.signXML(
+          xml,
+          certBufferOrPath,
+          password
+        );
         return xmlFirmadoFallback;
       } catch (err2: any) {
-        throw new Error(`Error al firmar documento XML con certificado: ${error.message || err2.message || error}`);
+        throw new Error(
+          `Error al firmar documento XML con certificado: ${error.message || err2.message || error}`
+        );
       }
     }
   }
 
   /**
    * Agrega el código QR oficial exigido por SIFEN a un documento XML previamente firmado.
-   * 
-   * @param xmlFirmado Documento XML firmado digitalmente
-   * @param idCSC Identificador del Código Secreto del Contribuyente (otorgado por DNIT/SET)
-   * @param csc Código Secreto del Contribuyente (CSC)
-   * @param env Entorno ('test' o 'prod')
-   * @returns Cadena XML con el nodo del código QR integrado
    */
   public static async agregarQR(
     xmlFirmado: string,
@@ -205,20 +210,15 @@ public static async generarDocumentoElectronico(params: any, data: any): Promise
       const xmlConQR: string = await qrgenLib.generateQR(xmlFirmado, idCSC, csc, env);
       return xmlConQR;
     } catch (error: any) {
-      throw new Error(`Error al generar código QR para el documento SIFEN: ${error.message || error}`);
+      throw new Error(
+        `Error al generar código QR para el documento SIFEN: ${error.message || error}`
+      );
     }
   }
 
   /**
-   * Transmite un Documento Electrónico (DE) firmado a la SET / SIFEN mediante facturacionelectronicapy-setapi,
-   * o utiliza bypass seguro (mock) para avanzar con la generación de QR y KUDE sin bloqueo mTLS.
-   * 
-   * @param xmlFirmado Cadena XML del Documento Electrónico ya firmado
-   * @param certPath Ruta al certificado digital (.p12 o .pem)
-   * @param password Contraseña del certificado digital
-   * @param env Entorno de destino ('test' o 'prod', por defecto 'test')
-   * @param id Identificador numérico del envío (opcional)
-   * @param opciones Opciones adicionales (mockResponse, credenciales CSC, etc.)
+   * Transmite un Documento Electrónico (DE) firmado a la SET / SIFEN mediante mTLS directo,
+   * o utiliza bypass seguro (mock) si USE_MOCK_SIFEN_RESPONSE está activo.
    */
   public static async transmitirDocumentoElectronico(
     xmlFirmado: string,
@@ -233,13 +233,15 @@ public static async generarDocumentoElectronico(params: any, data: any): Promise
     const idEnvio = id || Math.floor(Date.now() / 1000);
 
     // Extraer CDC del XML firmado
-    const matchCdc = xmlFirmado.match(/<DE\s+[^>]*Id="([0-9]{44})"/i) || xmlFirmado.match(/Id="([0-9]{44})"/i);
+    const matchCdc =
+      xmlFirmado.match(/<DE\s+[^>]*Id="([0-9]{44})"/i) || xmlFirmado.match(/Id="([0-9]{44})"/i);
     const cdc = matchCdc ? matchCdc[1] : '';
 
     // Flag de bypass: variable de entorno USE_MOCK_SIFEN_RESPONSE o parámetro explícito
-    const useMock = opciones?.mockResponse !== undefined
-      ? Boolean(opciones.mockResponse)
-      : (process.env.USE_MOCK_SIFEN_RESPONSE?.trim().toLowerCase() !== 'false');
+    const useMock =
+      opciones?.mockResponse !== undefined
+        ? Boolean(opciones.mockResponse)
+        : process.env.USE_MOCK_SIFEN_RESPONSE?.trim().toLowerCase() !== 'false';
 
     let dCodRes = '';
     let dMsgRes = '';
@@ -275,14 +277,9 @@ public static async generarDocumentoElectronico(params: any, data: any): Promise
         mockInfo: 'Respuesta simulada con éxito total para Fase 2 (QR y KUDE) sin bloqueo mTLS de la SET'
       };
     } else {
-      console.log(`📡 Transmitiendo DE a la SET [Env: ${env}] [ID: ${idEnvio}] [CDC: ${cdc}]...`);
-
-      const setConfig = {
-        debug: true,
-        timeout: 45000
-      };
-
-  console.log(`📡 Transmitiendo DE a la SET (mTLS directo) [Env: ${env}] [ID: ${idEnvio}] [CDC: ${cdc}]...`);
+      console.log(
+        `📡 Transmitiendo DE a la SET (mTLS directo) [Env: ${env}] [ID: ${idEnvio}] [CDC: ${cdc}]...`
+      );
       const respuestaSet = await SifenCoreService.enviarRecibeDirectoMtls(
         idEnvio,
         xmlFirmado,
@@ -293,15 +290,9 @@ public static async generarDocumentoElectronico(params: any, data: any): Promise
       );
       console.log('📥 Respuesta recibida de SIFEN:', JSON.stringify(respuestaSet, null, 2));
 
-      // Extraer datos del cuerpo de respuesta SOAP
-    const bodyData =
-        respuestaSet?.rRetEnviDe ||
-        respuestaSet?.['ns2:rRetEnviDe'] ||
-        respuestaSet;
-      const protDe =
-        bodyData?.rProtDe ||
-        bodyData?.['ns2:rProtDe'] ||
-        bodyData;
+      const bodyData =
+        respuestaSet?.rRetEnviDe || respuestaSet?.['ns2:rRetEnviDe'] || respuestaSet;
+      const protDe = bodyData?.rProtDe || bodyData?.['ns2:rProtDe'] || bodyData;
       const resProc =
         protDe?.gResProc ||
         protDe?.['ns2:gResProc'] ||
@@ -347,8 +338,7 @@ public static async generarDocumentoElectronico(params: any, data: any): Promise
       respuestaRaw = respuestaSet;
     }
 
-    // 2. Conectar respuesta con facturacionelectronicapy-qrgen para generar el código QR oficial
-    // Inyectar valores por defecto limpios para idCSC y csc (ej. idCSC: '0001', csc: 'ABCD1234567890')
+    // 2. Generar código QR oficial
     let idCSC = (opciones?.idCSC || process.env.SIFEN_CSC_ID || '0001').trim();
     if (!idCSC || idCSC === 'undefined' || idCSC === 'null') {
       idCSC = '0001';
@@ -373,31 +363,42 @@ public static async generarDocumentoElectronico(params: any, data: any): Promise
       if (matchQr && matchQr[1]) {
         qrUrl = matchQr[1].trim().replace(/&amp;/g, '&');
       }
-      console.log(`✅ Código QR generado por qrgen.`);
+      console.log('✅ Código QR generado por qrgen.');
     } catch (qrError: any) {
-      console.warn('⚠️ No se pudo generar código QR con la librería qrgen:', qrError?.message || qrError);
+      console.warn(
+        '⚠️ No se pudo generar código QR con la librería qrgen:',
+        qrError?.message || qrError
+      );
     }
 
-    // Sanitización estricta: Si qrUrl no se generó o contiene 'undefined' / 'null', reconstruir canónicamente
     if (!qrUrl || qrUrl.includes('undefined') || qrUrl.includes('null') || !qrUrl.startsWith('http')) {
-      console.log(`🔧 URL de QR contiene 'undefined' o es inválida. Reconstruyendo URL canónica oficial de la SET...`);
+      console.log(
+        '🔧 URL de QR contiene undefined o es inválida. Reconstruyendo URL canónica oficial de la SET...'
+      );
       qrUrl = SifenCoreService.construirUrlQrOficial(cdc, xmlFirmado, idCSC, csc, env);
 
-      // Sincronizar en el XML
       if (xmlConQR.includes('<dCarQR>')) {
-        xmlConQR = xmlConQR.replace(/<dCarQR[^>]*>[\s\S]*?<\/dCarQR>/i, `<dCarQR>${qrUrl.replace(/&/g, '&amp;')}</dCarQR>`);
+        xmlConQR = xmlConQR.replace(
+          /<dCarQR[^>]*>[\s\S]*?<\/dCarQR>/i,
+          `<dCarQR>${qrUrl.replace(/&/g, '&amp;')}</dCarQR>`
+        );
       } else if (xmlConQR.includes('</gCamFuFD>')) {
-        xmlConQR = xmlConQR.replace('</gCamFuFD>', `<dCarQR>${qrUrl.replace(/&/g, '&amp;')}</dCarQR></gCamFuFD>`);
+        xmlConQR = xmlConQR.replace(
+          '</gCamFuFD>',
+          `<dCarQR>${qrUrl.replace(/&/g, '&amp;')}</dCarQR></gCamFuFD>`
+        );
       } else if (xmlConQR.includes('</DE>')) {
-        xmlConQR = xmlConQR.replace('</DE>', `<gCamFuFD><dCarQR>${qrUrl.replace(/&/g, '&amp;')}</dCarQR></gCamFuFD></DE>`);
+        xmlConQR = xmlConQR.replace(
+          '</DE>',
+          `<gCamFuFD><dCarQR>${qrUrl.replace(/&/g, '&amp;')}</dCarQR></gCamFuFD></DE>`
+        );
       }
     }
 
-    // Asegurar reemplazo estricto de cualquier residuo 'undefined' o 'null'
     qrUrl = qrUrl.replace(/undefined/g, '0001').replace(/null/g, '0001');
 
-    // 3. Preparar estructura canónica para el renderizado del KUDE (Representación Gráfica del DE)
-   const extraerTag = (tag: string, fallback: string): string => {
+    // 3. Preparar estructura canónica para el renderizado del KUDE
+    const extraerTag = (tag: string, fallback: string): string => {
       const m = xmlFirmado.match(new RegExp(`<${tag}>([^<]+)</${tag}>`, 'i'));
       return m ? m[1].trim() : fallback;
     };
@@ -467,7 +468,7 @@ public static async generarDocumentoElectronico(params: any, data: any): Promise
       dProtAut: dProtAut || '987654321'
     };
 
-    // 4. Generación gráfica del KUDE (Representación gráfica en PDF oficial)
+    // 4. Generación gráfica del KUDE (PDF)
     let pdfBase64 = '';
     let enlaceDescargaPdf = '';
     try {
@@ -475,7 +476,7 @@ public static async generarDocumentoElectronico(params: any, data: any): Promise
       const resPdf = await KudePdfService.generarKudePdf(kudeData);
       pdfBase64 = resPdf.base64;
       enlaceDescargaPdf = resPdf.downloadUrl;
-      console.log(`✅ KUDE PDF generado exitosamente.`);
+      console.log('✅ KUDE PDF generado exitosamente.');
     } catch (pdfError: any) {
       console.warn('⚠️ No se pudo generar PDF del KUDE:', pdfError?.message || pdfError);
     }
@@ -510,7 +511,11 @@ public static async generarDocumentoElectronico(params: any, data: any): Promise
     };
   }
 
-   private static async enviarRecibeDirectoMtls(
+  /**
+   * Envío directo SOAP 1.2 + mTLS hacia SIFEN (sync/recibe.wsdl) usando el .p12 del inquilino.
+   * Evita el bug de facturacionelectronicapy-setapi que deja <xDE></xDE> vacío.
+   */
+  private static async enviarRecibeDirectoMtls(
     idEnvio: number,
     xmlFirmado: string,
     certPath: string,
@@ -520,9 +525,9 @@ public static async generarDocumentoElectronico(params: any, data: any): Promise
   ): Promise<any> {
     const https = await import('https');
     const fs = await import('fs');
-    const forgeModule: any = await import('node-forge');
-    const forge = forgeModule?.default || forgeModule;
-    const { XMLParser } = await import('fast-xml-parser');
+    const { createRequire } = await import('module');
+    const reqModule = createRequire(import.meta.url);
+    const forge = reqModule('node-forge');
 
     const p12Der = fs.readFileSync(certPath).toString('binary');
     const p12Asn1 = forge.asn1.fromDer(p12Der);
@@ -533,7 +538,10 @@ public static async generarDocumentoElectronico(params: any, data: any): Promise
 
     for (const safeContents of p12.safeContents) {
       for (const safeBag of safeContents.safeBags) {
-        if (safeBag.type === forge.pki.oids.pkcs8ShroudedKeyBag || safeBag.type === forge.pki.oids.keyBag) {
+        if (
+          safeBag.type === forge.pki.oids.pkcs8ShroudedKeyBag ||
+          safeBag.type === forge.pki.oids.keyBag
+        ) {
           if (safeBag.key) {
             keyPem = forge.pki.privateKeyToPem(safeBag.key);
           }
@@ -555,7 +563,7 @@ public static async generarDocumentoElectronico(params: any, data: any): Promise
       `<env:Body>` +
       `<rEnviDe xmlns="http://ekuatia.set.gov.py/sifen/xsd">` +
       `<dId>${idEnvio}</dId>` +
-      `<xDE><![CDATA[${xmlLimpio}]]></xDE>` +
+      `<xDE>${xmlLimpio}</xDE>` +
       `</rEnviDe>` +
       `</env:Body>` +
       `</env:Envelope>`;
@@ -601,22 +609,40 @@ public static async generarDocumentoElectronico(params: any, data: any): Promise
       req.end();
     });
 
-    const parser = new XMLParser({ ignoreAttributes: false, removeNSPrefix: false });
-    const parsed = parser.parse(rawResponse);
-    const body =
-      parsed?.['env:Envelope']?.['env:Body'] ||
-      parsed?.['soap:Envelope']?.['soap:Body'] ||
-      parsed?.Envelope?.Body ||
-      parsed;
+    const extraer = (tag: string): string => {
+      const m = rawResponse.match(
+        new RegExp(`<(?:[a-z0-9]+:)?${tag}[^>]*>([^<]+)</(?:[a-z0-9]+:)?${tag}>`, 'i')
+      );
+      return m ? m[1].trim() : '';
+    };
+
+    const dCodRes = extraer('dCodRes') || 'DESCONOCIDO';
+    const dMsgRes = extraer('dMsgRes') || 'Sin mensaje de SIFEN';
+    const dFecProc = extraer('dFecProc') || new Date().toISOString();
+    const dProtAut = extraer('dProtAut') || '';
+    const dEstRes = extraer('dEstRes') || (dCodRes === '0300' ? 'Aprobado' : 'Rechazado');
 
     return {
-      ...body,
+      rRetEnviDe: {
+        rProtDe: {
+          dFecProc,
+          dProtAut,
+          dEstRes,
+          gResProc: {
+            dCodRes,
+            dMsgRes
+          }
+        }
+      },
       statusCode: 200,
       id: idEnvio,
       rawXml: rawResponse
     };
   }
-   
+
+  /**
+   * Construye la URL canónica y oficial de consulta QR según el Manual Técnico SIFEN v150.
+   */
   public static construirUrlQrOficial(
     cdc: string,
     xml: string,
@@ -624,34 +650,33 @@ public static async generarDocumentoElectronico(params: any, data: any): Promise
     csc: string = 'ABCD1234567890',
     env: 'test' | 'prod' = 'test'
   ): string {
-    const baseConsultas = env === 'prod'
-      ? 'https://ekuatia.set.gov.py/consultas/qr'
-      : 'https://ekuatia.set.gov.py/consultas-test/qr';
+    const baseConsultas =
+      env === 'prod'
+        ? 'https://ekuatia.set.gov.py/consultas/qr'
+        : 'https://ekuatia.set.gov.py/consultas-test/qr';
 
     const nVersion = '150';
 
-    // Fecha de emisión
     const matchFec = xml.match(/<dFeEmiDE>([^<]+)<\/dFeEmiDE>/i);
     const fechaEmision = matchFec ? matchFec[1].trim() : new Date().toISOString();
     const dFeEmiDE = Buffer.from(fechaEmision, 'utf8').toString('hex');
 
-    // RUC o Documento del Receptor
-    const matchRuc = xml.match(/<dRucRec>([^<]+)<\/dRucRec>/i) || xml.match(/<dNumIDRec>([^<]+)<\/dNumIDRec>/i);
+    const matchRuc =
+      xml.match(/<dRucRec>([^<]+)<\/dRucRec>/i) || xml.match(/<dNumIDRec>([^<]+)<\/dNumIDRec>/i);
     const dRucRec = matchRuc ? matchRuc[1].trim() : '44444401-7';
 
-    // Total General de la Operación
-    const matchTot = xml.match(/<dTotGralOpe>([^<]+)<\/dTotGralOpe>/i) || xml.match(/<dTotalGs>([^<]+)<\/dTotalGs>/i);
+    const matchTot =
+      xml.match(/<dTotGralOpe>([^<]+)<\/dTotGralOpe>/i) ||
+      xml.match(/<dTotalGs>([^<]+)<\/dTotalGs>/i);
     const dTotGralOpe = matchTot ? matchTot[1].trim() : '100000';
 
-    // Total IVA
-    const matchIva = xml.match(/<dTotIVA>([^<]+)<\/dTotIVA>/i) || xml.match(/<dIVA10>([^<]+)<\/dIVA10>/i);
+    const matchIva =
+      xml.match(/<dTotIVA>([^<]+)<\/dTotIVA>/i) || xml.match(/<dIVA10>([^<]+)<\/dIVA10>/i);
     const dTotIVA = matchIva ? matchIva[1].trim() : '9091';
 
-    // Cantidad de Ítems
     const itemsMatches = xml.match(/<gCamItem>/gi);
     const cItems = itemsMatches ? String(itemsMatches.length) : '1';
 
-    // DigestValue de la firma digital
     const matchDigest = xml.match(/<DigestValue>([^<]+)<\/DigestValue>/i);
     const digestValue = matchDigest ? matchDigest[1].trim() : 'abc1234567890';
     const dDigestHex = Buffer.from(digestValue, 'utf8').toString('hex');
@@ -659,18 +684,18 @@ public static async generarDocumentoElectronico(params: any, data: any): Promise
     const idCscFinal = (idCSC || '0001').padStart(4, '0');
     const cscFinal = csc || 'ABCD1234567890';
 
-    // Parámetros concatenados según especificación oficial SIFEN
     const paramString = `nVersion=${nVersion}&Id=${cdc}&dFeEmiDE=${dFeEmiDE}&dRucRec=${dRucRec}&dTotGralOpe=${dTotGralOpe}&dTotIVA=${dTotIVA}&cItems=${cItems}&DigestValue=${dDigestHex}&IdCSC=${idCscFinal}`;
 
-    // Hash criptográfico cHashQR = SHA256(paramString + CSC)
-    const cHashQR = crypto.createHash('sha256').update(paramString + cscFinal).digest('hex');
+    const cHashQR = crypto
+      .createHash('sha256')
+      .update(paramString + cscFinal)
+      .digest('hex');
 
     return `${baseConsultas}?${paramString}&cHashQR=${cHashQR}`;
   }
 
   /**
-   * Acceso directo a los métodos de comunicación de facturacionelectronicapy-setapi
-   * (envío síncrono/asíncrono, consulta RUC, consulta lote, consulta CDC, eventos).
+   * Acceso directo a los métodos de comunicación de facturacionelectronicapy-setapi.
    */
   public static get setApi() {
     return setApiLib;
