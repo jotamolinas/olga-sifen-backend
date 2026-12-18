@@ -106,7 +106,7 @@ export class SifenCoreService {
         /<dFecEmNR>\s*(\d{4}-\d{2}-\d{2})(?:[^<]*)<\/dFecEmNR>/gi,
         '<dFecEmNR>$1</dFecEmNR>'
       );
-
+xml = xml.replace(/<dMonTiPag>(\d+)\.0+<\/dMonTiPag>/gi, '<dMonTiPag>$1</dMonTiPag>');
       // Evitar saltos de línea/tabs dentro de campos de texto (los patrones XSD preservan espacios)
       xml = xml.replace(/<([A-Za-z0-9:]+)>([^<]*\S[^<]*)<\/\1>/g, (_m, tag, content) => {
         const limpio = content.replace(/[\r\n\t]+/g, ' ').replace(/ {2,}/g, ' ').trim();
