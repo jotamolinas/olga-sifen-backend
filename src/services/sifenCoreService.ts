@@ -551,7 +551,8 @@ export class SifenCoreService {
   ): Promise<any> {
     const https = await import('https');
     const fs = await import('fs');
-    const forgeModule: any = await import('node-forge');
+    const forgeModuleName: string = 'node-forge';
+const forgeModule: any = await import(forgeModuleName);
     const forge = forgeModule?.default || forgeModule;
     const { XMLParser } = await import('fast-xml-parser');
 
