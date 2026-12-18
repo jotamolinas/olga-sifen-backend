@@ -407,7 +407,30 @@ const enviarSetPruebaHandler = async (req: Request, res: Response): Promise<void
         const matchCdc = xmlBase.match(/<DE\s+[^>]*Id="([0-9]{44})"/i) || xmlBase.match(/Id="([0-9]{44})"/i);
         cdc = matchCdc ? matchCdc[1] : '';
       } else {
-        const { params, data } = obtenerDatosPruebaSifenV150(inputBody);
+     const emp = tenantConfig.empresa as any;
+        const rucLimpio = String(emp?.ruc || rucEmisor || '').trim();
+        const [rucBaseTenant, dvTenant] = rucLimpio.split('-');
+
+        const payloadConTenant = {
+          ...inputBody,
+          ruc: rucLimpio,
+          params: {
+            ...(inputBody.params || {}),
+            ruc: rucLimpio,
+            rucSinDv: rucBaseTenant,
+            dveruc: dvTenant || inputBody.params?.dveruc,
+            razonSocial: emp?.razonSocial || inputBody.params?.razonSocial,
+            nombreFantasia: emp?.nombreFantasia || emp?.razonSocial || inputBody.params?.nombreFantasia,
+            timbradoNumero: emp?.timbradoNumero || inputBody.params?.timbradoNumero,
+            timbradoFecha: emp?.timbradoFecha || inputBody.params?.timbradoFecha,
+            establecimientos:
+              Array.isArray(emp?.establecimientos) && emp.establecimientos.length > 0
+                ? emp.establecimientos
+                : inputBody.params?.establecimientos
+          }
+        };
+
+        const { params, data } = obtenerDatosPruebaSifenV150(payloadConTenant);
         const resGen = await SifenCoreService.generarDocumentoElectronico(params, data);
         xmlBase = resGen.xml;
         cdc = resGen.cdc;
