@@ -358,13 +358,12 @@ xml = xml.replace(/<dMonTiPag>(\d+)\.0+<\/dMonTiPag>/gi, '<dMonTiPag>$1</dMonTiP
       console.log(
         `📡 Transmitiendo DE a la SET (mTLS directo + QR) [Env: ${env}] [ID: ${idEnvio}] [CDC: ${cdc}]...`
       );
-      const respuestaSet = await SifenCoreService.enviarRecibeDirectoMtls(
+     const respuestaSet = await setApiLib.recibe(
         idEnvio,
         xmlConQR,
-        certPath,
-        password,
         env,
-        45000
+        certPath,
+        password
       );
       console.log('📥 Respuesta recibida de SIFEN:', JSON.stringify(respuestaSet, null, 2));
 
