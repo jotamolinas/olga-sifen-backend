@@ -510,9 +510,6 @@ public static async generarDocumentoElectronico(params: any, data: any): Promise
     };
   }
 
-  /**
-   * Construye la URL canónica y oficial de consulta QR según el Manual Técnico SIFEN v150 de la SET/DNIT,
-   * calculando el hash criptográfico SHA-256 (cHashQR) a partir de los datos del DE y el CSC sin dejar
    private static async enviarRecibeDirectoMtls(
     idEnvio: number,
     xmlFirmado: string,
@@ -620,8 +617,6 @@ public static async generarDocumentoElectronico(params: any, data: any): Promise
     };
   }
    
-   * ningún parámetro nulo o undefined.
-   */
   public static construirUrlQrOficial(
     cdc: string,
     xml: string,
