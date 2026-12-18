@@ -608,8 +608,8 @@ const { validateSifenXml } = await import('./sifenSchemaValidator.js');
 
     const endpoint =
       env === 'prod'
-        ? 'https://sifen.set.gov.py/de/ws/sync/recibe.wsdl'
-        : 'https://sifen-test.set.gov.py/de/ws/sync/recibe.wsdl';
+        ? 'https://sifen.set.gov.py/de/ws/sync/recibe'
+        : 'https://sifen-test.set.gov.py/de/ws/sync/recibe';
 
     const parsedUrl = new URL(endpoint);
     let httpStatusCode = 200;
