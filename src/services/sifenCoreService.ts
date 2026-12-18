@@ -62,12 +62,13 @@ export interface OpcionesTransmision {
  * Encapsula:
  * - facturacionelectronicapy-xmlgen: Generación del XML DE v150 y cálculo del CDC (44 dígitos).
  * - facturacionelectronicapy-xmlsign: Firma digital XMLDSig con certificado .p12 / .pfx.
- * - facturacionelectronicapy-qrgen: Inserción del código QR oficial para el contribuyente.
- * - Transmisión directa SOAP mTLS a los Web Services de la DNIT / SET.
+ * - facturacionelectronicapy-qrgen: Generación de la URL/código QR oficial.
+ * - Transmisión directa SOAP 1.2 + mTLS hacia los Web Services de la DNIT / SET.
  */
 export class SifenCoreService {
   /**
    * Genera el Documento Electrónico (DE) v150 a partir de parámetros del emisor y datos del documento.
+   * Normaliza campos antes de firmar para evitar rechazos 0160 en cualquier inquilino.
    */
   public static async generarDocumentoElectronico(
     params: any,
@@ -99,6 +100,18 @@ export class SifenCoreService {
         /<dCodSeg>(?:undefined|null|\s*)<\/dCodSeg>/gi,
         `<dCodSeg>${codSeg}</dCodSeg>`
       );
+
+      // dFecEmNR en SIFEN v150 (E010) exige formato fecha AAAA-MM-DD (10 caracteres), sin hora
+      xml = xml.replace(
+        /<dFecEmNR>\s*(\d{4}-\d{2}-\d{2})(?:[^<]*)<\/dFecEmNR>/gi,
+        '<dFecEmNR>$1</dFecEmNR>'
+      );
+
+      // Evitar saltos de línea/tabs dentro de campos de texto (los patrones XSD preservan espacios)
+      xml = xml.replace(/<([A-Za-z0-9:]+)>([^<]*\S[^<]*)<\/\1>/g, (_m, tag, content) => {
+        const limpio = content.replace(/[\r\n\t]+/g, ' ').replace(/ {2,}/g, ' ').trim();
+        return `<${tag}>${limpio}</${tag}>`;
+      });
 
       const matchDe = xml.match(/<DE\s+[^>]*Id="([^"]+)"/i);
       if (matchDe) {
@@ -217,8 +230,8 @@ export class SifenCoreService {
   }
 
   /**
-   * Transmite un Documento Electrónico (DE) firmado a la SET / SIFEN mediante mTLS directo,
-   * o utiliza bypass seguro (mock) si USE_MOCK_SIFEN_RESPONSE está activo.
+   * Inserta el nodo obligatorio <gCamFuFD><dCarQR>...</dCarQR></gCamFuFD> ANTES de transmitir,
+   * sin reformatear ni alterar los bytes firmados dentro de <DE> y <Signature>.
    */
   public static async transmitirDocumentoElectronico(
     xmlFirmado: string,
@@ -236,6 +249,71 @@ export class SifenCoreService {
     const matchCdc =
       xmlFirmado.match(/<DE\s+[^>]*Id="([0-9]{44})"/i) || xmlFirmado.match(/Id="([0-9]{44})"/i);
     const cdc = matchCdc ? matchCdc[1] : '';
+
+    // 1. Generar e inyectar el QR obligatorio (<gCamFuFD><dCarQR>) ANTES de enviar a SIFEN
+    let idCSC = (opciones?.idCSC || process.env.SIFEN_CSC_ID || '0001').trim();
+    if (!idCSC || idCSC === 'undefined' || idCSC === 'null') {
+      idCSC = '0001';
+    }
+    if (idCSC.length < 4) {
+      idCSC = idCSC.padStart(4, '0');
+    }
+
+    let csc = (opciones?.csc || process.env.SIFEN_CSC || 'ABCD1234567890').trim();
+    if (!csc || csc === 'undefined' || csc === 'null') {
+      csc = 'ABCD1234567890';
+    }
+
+    let qrUrl = '';
+
+    try {
+      console.log(`📱 Generando código QR con facturacionelectronicapy-qrgen [IdCSC: ${idCSC}]...`);
+      const xmlQrTemp: string = await qrgenLib.generateQR(xmlFirmado, idCSC, csc, env);
+      const matchQr = xmlQrTemp.match(/<dCarQR[^>]*>([\s\S]*?)<\/dCarQR>/i);
+      if (matchQr && matchQr[1]) {
+        qrUrl = matchQr[1].trim().replace(/&amp;/g, '&');
+      }
+      console.log('✅ Código QR generado por qrgen.');
+    } catch (qrError: any) {
+      console.warn(
+        '⚠️ No se pudo generar código QR con la librería qrgen:',
+        qrError?.message || qrError
+      );
+    }
+
+    if (
+      !qrUrl ||
+      qrUrl.includes('undefined') ||
+      qrUrl.includes('null') ||
+      !qrUrl.startsWith('http')
+    ) {
+      console.log(
+        '🔧 URL de QR inválida. Reconstruyendo URL canónica oficial de la SET...'
+      );
+      qrUrl = SifenCoreService.construirUrlQrOficial(cdc, xmlFirmado, idCSC, csc, env);
+    }
+
+    qrUrl = qrUrl.replace(/undefined/g, '0001').replace(/null/g, '0001');
+    const qrUrlEscapado = qrUrl.replace(/&amp;/g, '&').replace(/&/g, '&amp;');
+
+    // Preservar <DE> y <Signature> byte-a-byte: insertar <gCamFuFD> justo antes de </rDE>
+    let xmlConQR = xmlFirmado;
+    if (xmlConQR.includes('<dCarQR>')) {
+      xmlConQR = xmlConQR.replace(
+        /<dCarQR[^>]*>[\s\S]*?<\/dCarQR>/i,
+        `<dCarQR>${qrUrlEscapado}</dCarQR>`
+      );
+    } else if (xmlConQR.includes('</gCamFuFD>')) {
+      xmlConQR = xmlConQR.replace(
+        '</gCamFuFD>',
+        `<dCarQR>${qrUrlEscapado}</dCarQR></gCamFuFD>`
+      );
+    } else if (xmlConQR.includes('</rDE>')) {
+      xmlConQR = xmlConQR.replace(
+        '</rDE>',
+        `<gCamFuFD><dCarQR>${qrUrlEscapado}</dCarQR></gCamFuFD></rDE>`
+      );
+    }
 
     // Flag de bypass: variable de entorno USE_MOCK_SIFEN_RESPONSE o parámetro explícito
     const useMock =
@@ -278,11 +356,11 @@ export class SifenCoreService {
       };
     } else {
       console.log(
-        `📡 Transmitiendo DE a la SET (mTLS directo) [Env: ${env}] [ID: ${idEnvio}] [CDC: ${cdc}]...`
+        `📡 Transmitiendo DE a la SET (mTLS directo + QR) [Env: ${env}] [ID: ${idEnvio}] [CDC: ${cdc}]...`
       );
       const respuestaSet = await SifenCoreService.enviarRecibeDirectoMtls(
         idEnvio,
-        xmlFirmado,
+        xmlConQR,
         certPath,
         password,
         env,
@@ -291,8 +369,13 @@ export class SifenCoreService {
       console.log('📥 Respuesta recibida de SIFEN:', JSON.stringify(respuestaSet, null, 2));
 
       const bodyData =
-        respuestaSet?.rRetEnviDe || respuestaSet?.['ns2:rRetEnviDe'] || respuestaSet;
-      const protDe = bodyData?.rProtDe || bodyData?.['ns2:rProtDe'] || bodyData;
+        respuestaSet?.rRetEnviDe ||
+        respuestaSet?.['ns2:rRetEnviDe'] ||
+        respuestaSet;
+      const protDe =
+        bodyData?.rProtDe ||
+        bodyData?.['ns2:rProtDe'] ||
+        bodyData;
       const resProc =
         protDe?.gResProc ||
         protDe?.['ns2:gResProc'] ||
@@ -330,74 +413,15 @@ export class SifenCoreService {
         resProc?.dEstRes ||
         (dCodRes === '0300'
           ? 'Aprobado'
-          : String(dCodRes).startsWith('0')
-            ? 'Procesado'
+          : dCodRes === '0260'
+            ? 'Aprobado'
             : 'Rechazado');
 
       detallesSifen = resProc || bodyData;
       respuestaRaw = respuestaSet;
     }
 
-    // 2. Generar código QR oficial
-    let idCSC = (opciones?.idCSC || process.env.SIFEN_CSC_ID || '0001').trim();
-    if (!idCSC || idCSC === 'undefined' || idCSC === 'null') {
-      idCSC = '0001';
-    }
-    if (idCSC.length < 4) {
-      idCSC = idCSC.padStart(4, '0');
-    }
-
-    let csc = (opciones?.csc || process.env.SIFEN_CSC || 'ABCD1234567890').trim();
-    if (!csc || csc === 'undefined' || csc === 'null') {
-      csc = 'ABCD1234567890';
-    }
-
-    let xmlConQR = xmlFirmado;
-    let qrUrl = '';
-
-    try {
-      console.log(`📱 Generando código QR con facturacionelectronicapy-qrgen [IdCSC: ${idCSC}]...`);
-      xmlConQR = await qrgenLib.generateQR(xmlFirmado, idCSC, csc, env);
-
-      const matchQr = xmlConQR.match(/<dCarQR[^>]*>([\s\S]*?)<\/dCarQR>/i);
-      if (matchQr && matchQr[1]) {
-        qrUrl = matchQr[1].trim().replace(/&amp;/g, '&');
-      }
-      console.log('✅ Código QR generado por qrgen.');
-    } catch (qrError: any) {
-      console.warn(
-        '⚠️ No se pudo generar código QR con la librería qrgen:',
-        qrError?.message || qrError
-      );
-    }
-
-    if (!qrUrl || qrUrl.includes('undefined') || qrUrl.includes('null') || !qrUrl.startsWith('http')) {
-      console.log(
-        '🔧 URL de QR contiene undefined o es inválida. Reconstruyendo URL canónica oficial de la SET...'
-      );
-      qrUrl = SifenCoreService.construirUrlQrOficial(cdc, xmlFirmado, idCSC, csc, env);
-
-      if (xmlConQR.includes('<dCarQR>')) {
-        xmlConQR = xmlConQR.replace(
-          /<dCarQR[^>]*>[\s\S]*?<\/dCarQR>/i,
-          `<dCarQR>${qrUrl.replace(/&/g, '&amp;')}</dCarQR>`
-        );
-      } else if (xmlConQR.includes('</gCamFuFD>')) {
-        xmlConQR = xmlConQR.replace(
-          '</gCamFuFD>',
-          `<dCarQR>${qrUrl.replace(/&/g, '&amp;')}</dCarQR></gCamFuFD>`
-        );
-      } else if (xmlConQR.includes('</DE>')) {
-        xmlConQR = xmlConQR.replace(
-          '</DE>',
-          `<gCamFuFD><dCarQR>${qrUrl.replace(/&/g, '&amp;')}</dCarQR></gCamFuFD></DE>`
-        );
-      }
-    }
-
-    qrUrl = qrUrl.replace(/undefined/g, '0001').replace(/null/g, '0001');
-
-    // 3. Preparar estructura canónica para el renderizado del KUDE
+    // 2. Preparar estructura canónica para el renderizado del KUDE
     const extraerTag = (tag: string, fallback: string): string => {
       const m = xmlFirmado.match(new RegExp(`<${tag}>([^<]+)</${tag}>`, 'i'));
       return m ? m[1].trim() : fallback;
@@ -409,6 +433,11 @@ export class SifenCoreService {
     const iva10 = Number(extraerTag('dIVA10', String(totIva))) || totIva;
     const rucRecXml = extraerTag('dRucRec', extraerTag('dNumIDRec', '44444401-7'));
     const nomRecXml = extraerTag('dNomRec', 'CLIENTE PRUEBA S.A.');
+
+    const isAprobado =
+      dCodRes === '0260' || dCodRes === '0300' || dEstRes === 'Aprobado';
+    const protocoloFinal = useMock ? dProtAut || '987654321' : dProtAut;
+    const estadoFinal = dEstRes || (useMock ? 'Aprobado' : 'Rechazado');
 
     const kudeData = {
       cdc,
@@ -446,29 +475,29 @@ export class SifenCoreService {
         totalEnLetras: 'CIEN MIL GUARANIES'
       },
       datosAprobacion: {
-        numeroProtocolo: dProtAut || '987654321',
-        dProtAut: dProtAut || '987654321',
+        numeroProtocolo: protocoloFinal,
+        dProtAut: protocoloFinal,
         fechaAutorizacion: dFecProc,
-        estado: dEstRes || 'Aprobado',
-        codigoRespuesta: dCodRes || '0300',
-        mensajeRespuesta: dMsgRes || 'Aprobado'
+        estado: estadoFinal,
+        codigoRespuesta: dCodRes,
+        mensajeRespuesta: dMsgRes
       },
       sifen: {
-        codigoRespuesta: dCodRes || '0300',
-        mensajeRespuesta: dMsgRes || 'Aprobado',
-        numeroProtocolo: dProtAut || '987654321',
-        dProtAut: dProtAut || '987654321',
+        codigoRespuesta: dCodRes,
+        mensajeRespuesta: dMsgRes,
+        numeroProtocolo: protocoloFinal,
+        dProtAut: protocoloFinal,
         fechaAutorizacion: dFecProc,
-        estado: dEstRes || 'Aprobado'
+        estado: estadoFinal
       },
       qr: {
         url: qrUrl,
         idCSC: idCSC
       },
-      dProtAut: dProtAut || '987654321'
+      dProtAut: protocoloFinal
     };
 
-    // 4. Generación gráfica del KUDE (PDF)
+    // 3. Generación gráfica del KUDE (PDF)
     let pdfBase64 = '';
     let enlaceDescargaPdf = '';
     try {
@@ -480,9 +509,6 @@ export class SifenCoreService {
     } catch (pdfError: any) {
       console.warn('⚠️ No se pudo generar PDF del KUDE:', pdfError?.message || pdfError);
     }
-
-    const isAprobado = dCodRes === '0300' || dEstRes === 'Aprobado';
-    const protocoloFinal = dProtAut || '987654321';
 
     return {
       success: isAprobado,
@@ -496,7 +522,7 @@ export class SifenCoreService {
       numeroTicket: protocoloFinal,
       numeroProtocolo: protocoloFinal,
       dProtAut: protocoloFinal,
-      estadoDocumento: dEstRes,
+      estadoDocumento: estadoFinal,
       qr: {
         url: qrUrl,
         idCSC: idCSC
@@ -513,11 +539,11 @@ export class SifenCoreService {
 
   /**
    * Envío directo SOAP 1.2 + mTLS hacia SIFEN (sync/recibe.wsdl) usando el .p12 del inquilino.
-   * Evita el bug de facturacionelectronicapy-setapi que deja <xDE></xDE> vacío.
+   * Envía <rDE> directamente dentro de <xDE> (sin CDATA) y con <gCamFuFD><dCarQR> incluido.
    */
   private static async enviarRecibeDirectoMtls(
     idEnvio: number,
-    xmlFirmado: string,
+    xmlConQR: string,
     certPath: string,
     password: string,
     env: 'test' | 'prod',
@@ -525,9 +551,9 @@ export class SifenCoreService {
   ): Promise<any> {
     const https = await import('https');
     const fs = await import('fs');
-    const { createRequire } = await import('module');
-    const reqModule = createRequire(import.meta.url);
-    const forge = reqModule('node-forge');
+    const forgeModule: any = await import('node-forge');
+    const forge = forgeModule?.default || forgeModule;
+    const { XMLParser } = await import('fast-xml-parser');
 
     const p12Der = fs.readFileSync(certPath).toString('binary');
     const p12Asn1 = forge.asn1.fromDer(p12Der);
@@ -555,7 +581,12 @@ export class SifenCoreService {
       throw new Error('No se pudo extraer clave privada o certificado desde el .p12 del inquilino.');
     }
 
-    const xmlLimpio = xmlFirmado.replace(/^<\?xml[^>]*\?>\s*/i, '').trim();
+    const xmlLimpio = xmlConQR.replace(/^<\?xml[^>]*\?>\s*/i, '').trim();
+
+    if (!xmlLimpio.includes('<rDE') || !xmlLimpio.includes('<Signature') || !xmlLimpio.includes('<dCarQR>')) {
+      throw new Error('El XML a transmitir está incompleto: falta <rDE>, <Signature> o <dCarQR>.');
+    }
+
     const soapEnvelope =
       `<?xml version="1.0" encoding="UTF-8"?>` +
       `<env:Envelope xmlns:env="http://www.w3.org/2003/05/soap-envelope">` +
@@ -568,12 +599,17 @@ export class SifenCoreService {
       `</env:Body>` +
       `</env:Envelope>`;
 
+    console.log(
+      `📤 Sobre SOAP listo [bytes: ${Buffer.byteLength(soapEnvelope, 'utf8')}] [incluyeQR: ${xmlLimpio.includes('<gCamFuFD>')}] [dFecEmNR: ${(xmlLimpio.match(/<dFecEmNR>([^<]+)<\/dFecEmNR>/i) || [])[1] || 'N/A'}]`
+    );
+
     const endpoint =
       env === 'prod'
         ? 'https://sifen.set.gov.py/de/ws/sync/recibe.wsdl'
         : 'https://sifen-test.set.gov.py/de/ws/sync/recibe.wsdl';
 
     const parsedUrl = new URL(endpoint);
+    let httpStatusCode = 200;
 
     const rawResponse: string = await new Promise((resolve, reject) => {
       const req = https.request(
@@ -592,6 +628,7 @@ export class SifenCoreService {
           }
         },
         (res) => {
+          httpStatusCode = res.statusCode || 200;
           let data = '';
           res.on('data', (chunk) => {
             data += chunk.toString('utf8');
@@ -609,32 +646,19 @@ export class SifenCoreService {
       req.end();
     });
 
-    const extraer = (tag: string): string => {
-      const m = rawResponse.match(
-        new RegExp(`<(?:[a-z0-9]+:)?${tag}[^>]*>([^<]+)</(?:[a-z0-9]+:)?${tag}>`, 'i')
-      );
-      return m ? m[1].trim() : '';
-    };
+    console.log(`📥 HTTP ${httpStatusCode} - XML crudo de SIFEN:`, rawResponse);
 
-    const dCodRes = extraer('dCodRes') || 'DESCONOCIDO';
-    const dMsgRes = extraer('dMsgRes') || 'Sin mensaje de SIFEN';
-    const dFecProc = extraer('dFecProc') || new Date().toISOString();
-    const dProtAut = extraer('dProtAut') || '';
-    const dEstRes = extraer('dEstRes') || (dCodRes === '0300' ? 'Aprobado' : 'Rechazado');
+    const parser = new XMLParser({ ignoreAttributes: false, removeNSPrefix: false });
+    const parsed = parser.parse(rawResponse);
+    const body =
+      parsed?.['env:Envelope']?.['env:Body'] ||
+      parsed?.['soap:Envelope']?.['soap:Body'] ||
+      parsed?.Envelope?.Body ||
+      parsed;
 
     return {
-      rRetEnviDe: {
-        rProtDe: {
-          dFecProc,
-          dProtAut,
-          dEstRes,
-          gResProc: {
-            dCodRes,
-            dMsgRes
-          }
-        }
-      },
-      statusCode: 200,
+      ...body,
+      statusCode: httpStatusCode,
       id: idEnvio,
       rawXml: rawResponse
     };
@@ -661,9 +685,11 @@ export class SifenCoreService {
     const fechaEmision = matchFec ? matchFec[1].trim() : new Date().toISOString();
     const dFeEmiDE = Buffer.from(fechaEmision, 'utf8').toString('hex');
 
-    const matchRuc =
-      xml.match(/<dRucRec>([^<]+)<\/dRucRec>/i) || xml.match(/<dNumIDRec>([^<]+)<\/dNumIDRec>/i);
-    const dRucRec = matchRuc ? matchRuc[1].trim() : '44444401-7';
+    const matchRucTag = xml.match(/<dRucRec>([^<]+)<\/dRucRec>/i);
+    const matchDocTag = xml.match(/<dNumIDRec>([^<]+)<\/dNumIDRec>/i);
+    const receptorParam = matchRucTag
+      ? `dRucRec=${matchRucTag[1].trim()}`
+      : `dNumIDRec=${matchDocTag ? matchDocTag[1].trim() : '0'}`;
 
     const matchTot =
       xml.match(/<dTotGralOpe>([^<]+)<\/dTotGralOpe>/i) ||
@@ -684,7 +710,7 @@ export class SifenCoreService {
     const idCscFinal = (idCSC || '0001').padStart(4, '0');
     const cscFinal = csc || 'ABCD1234567890';
 
-    const paramString = `nVersion=${nVersion}&Id=${cdc}&dFeEmiDE=${dFeEmiDE}&dRucRec=${dRucRec}&dTotGralOpe=${dTotGralOpe}&dTotIVA=${dTotIVA}&cItems=${cItems}&DigestValue=${dDigestHex}&IdCSC=${idCscFinal}`;
+    const paramString = `nVersion=${nVersion}&Id=${cdc}&dFeEmiDE=${dFeEmiDE}&${receptorParam}&dTotGralOpe=${dTotGralOpe}&dTotIVA=${dTotIVA}&cItems=${cItems}&DigestValue=${dDigestHex}&IdCSC=${idCscFinal}`;
 
     const cHashQR = crypto
       .createHash('sha256')
