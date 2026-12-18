@@ -282,15 +282,15 @@ public static async generarDocumentoElectronico(params: any, data: any): Promise
         timeout: 45000
       };
 
-    const respuestaSet = await setApiLib.recibe(
+  console.log(`📡 Transmitiendo DE a la SET (mTLS directo) [Env: ${env}] [ID: ${idEnvio}] [CDC: ${cdc}]...`);
+      const respuestaSet = await SifenCoreService.enviarRecibeDirectoMtls(
         idEnvio,
         xmlFirmado,
-        env,
         certPath,
         password,
-        setConfig
+        env,
+        45000
       );
-
       console.log('📥 Respuesta recibida de SIFEN:', JSON.stringify(respuestaSet, null, 2));
 
       // Extraer datos del cuerpo de respuesta SOAP
@@ -513,6 +513,113 @@ public static async generarDocumentoElectronico(params: any, data: any): Promise
   /**
    * Construye la URL canónica y oficial de consulta QR según el Manual Técnico SIFEN v150 de la SET/DNIT,
    * calculando el hash criptográfico SHA-256 (cHashQR) a partir de los datos del DE y el CSC sin dejar
+   private static async enviarRecibeDirectoMtls(
+    idEnvio: number,
+    xmlFirmado: string,
+    certPath: string,
+    password: string,
+    env: 'test' | 'prod',
+    timeoutMs: number = 45000
+  ): Promise<any> {
+    const https = await import('https');
+    const fs = await import('fs');
+    const forgeModule: any = await import('node-forge');
+    const forge = forgeModule?.default || forgeModule;
+    const { XMLParser } = await import('fast-xml-parser');
+
+    const p12Der = fs.readFileSync(certPath).toString('binary');
+    const p12Asn1 = forge.asn1.fromDer(p12Der);
+    const p12 = forge.pkcs12.pkcs12FromAsn1(p12Asn1, password);
+
+    let keyPem = '';
+    const certChainPem: string[] = [];
+
+    for (const safeContents of p12.safeContents) {
+      for (const safeBag of safeContents.safeBags) {
+        if (safeBag.type === forge.pki.oids.pkcs8ShroudedKeyBag || safeBag.type === forge.pki.oids.keyBag) {
+          if (safeBag.key) {
+            keyPem = forge.pki.privateKeyToPem(safeBag.key);
+          }
+        } else if (safeBag.type === forge.pki.oids.certBag && safeBag.cert) {
+          certChainPem.push(forge.pki.certificateToPem(safeBag.cert));
+        }
+      }
+    }
+
+    if (!keyPem || certChainPem.length === 0) {
+      throw new Error('No se pudo extraer clave privada o certificado desde el .p12 del inquilino.');
+    }
+
+    const xmlLimpio = xmlFirmado.replace(/^<\?xml[^>]*\?>\s*/i, '').trim();
+    const soapEnvelope =
+      `<?xml version="1.0" encoding="UTF-8"?>` +
+      `<env:Envelope xmlns:env="http://www.w3.org/2003/05/soap-envelope">` +
+      `<env:Header/>` +
+      `<env:Body>` +
+      `<rEnviDe xmlns="http://ekuatia.set.gov.py/sifen/xsd">` +
+      `<dId>${idEnvio}</dId>` +
+      `<xDE><![CDATA[${xmlLimpio}]]></xDE>` +
+      `</rEnviDe>` +
+      `</env:Body>` +
+      `</env:Envelope>`;
+
+    const endpoint =
+      env === 'prod'
+        ? 'https://sifen.set.gov.py/de/ws/sync/recibe.wsdl'
+        : 'https://sifen-test.set.gov.py/de/ws/sync/recibe.wsdl';
+
+    const parsedUrl = new URL(endpoint);
+
+    const rawResponse: string = await new Promise((resolve, reject) => {
+      const req = https.request(
+        {
+          hostname: parsedUrl.hostname,
+          port: 443,
+          path: parsedUrl.pathname,
+          method: 'POST',
+          key: keyPem,
+          cert: certChainPem.join('\n'),
+          rejectUnauthorized: true,
+          timeout: timeoutMs,
+          headers: {
+            'Content-Type': 'application/soap+xml; charset=utf-8',
+            'Content-Length': Buffer.byteLength(soapEnvelope, 'utf8')
+          }
+        },
+        (res) => {
+          let data = '';
+          res.on('data', (chunk) => {
+            data += chunk.toString('utf8');
+          });
+          res.on('end', () => resolve(data));
+        }
+      );
+
+      req.on('timeout', () => {
+        req.destroy();
+        reject(new Error(`Timeout (${timeoutMs}ms) conectando a SIFEN ${endpoint}`));
+      });
+      req.on('error', reject);
+      req.write(soapEnvelope, 'utf8');
+      req.end();
+    });
+
+    const parser = new XMLParser({ ignoreAttributes: false, removeNSPrefix: false });
+    const parsed = parser.parse(rawResponse);
+    const body =
+      parsed?.['env:Envelope']?.['env:Body'] ||
+      parsed?.['soap:Envelope']?.['soap:Body'] ||
+      parsed?.Envelope?.Body ||
+      parsed;
+
+    return {
+      ...body,
+      statusCode: 200,
+      id: idEnvio,
+      rawXml: rawResponse
+    };
+  }
+   
    * ningún parámetro nulo o undefined.
    */
   public static construirUrlQrOficial(
