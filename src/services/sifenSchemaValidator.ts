@@ -1,12 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import {
-  XmlBufferInputProvider,
-  XmlDocument,
-  XmlValidateError,
-  XsdValidator,
-  xmlRegisterInputProvider
-} from 'libxml2-wasm';
 
 const BASE_URLS = [
   'https://ekuatia.set.gov.py/sifen/xsd/',
@@ -34,15 +27,24 @@ export interface ValidationResult {
   errors: XsdError[];
 }
 
+let libxmlModulePromise: Promise<any> | null = null;
 let providerRegistered = false;
-const validatorCache = new Map<SifenSchemaKey, XsdValidator>();
+const validatorCache = new Map<SifenSchemaKey, any>();
 
-function ensureProviderRegistered(): void {
+function loadLibxml() {
+  if (!libxmlModulePromise) {
+    libxmlModulePromise = import('libxml2-wasm');
+  }
+  return libxmlModulePromise;
+}
+
+async function ensureProviderRegistered(): Promise<void> {
   if (providerRegistered) return;
   if (!existsSync(XSD_DIR)) {
     throw new Error(`No existe la carpeta de esquemas XSD en: ${XSD_DIR}`);
   }
 
+  const { XmlBufferInputProvider, xmlRegisterInputProvider } = await loadLibxml();
   const buffers: Record<string, Buffer> = {};
   for (const name of readdirSync(XSD_DIR)) {
     if (!name.endsWith('.xsd')) continue;
@@ -56,11 +58,12 @@ function ensureProviderRegistered(): void {
   providerRegistered = true;
 }
 
-function getValidator(schema: SifenSchemaKey): XsdValidator {
-  ensureProviderRegistered();
+async function getValidator(schema: SifenSchemaKey) {
+  await ensureProviderRegistered();
   const cached = validatorCache.get(schema);
   if (cached) return cached;
 
+  const { XmlDocument, XsdValidator } = await loadLibxml();
   const rootFile = SCHEMA_ROOTS[schema];
   const rootPath = join(XSD_DIR, rootFile);
   if (!existsSync(rootPath)) {
@@ -81,13 +84,16 @@ function getValidator(schema: SifenSchemaKey): XsdValidator {
 }
 
 function toXsdErrors(error: unknown): XsdError[] {
- if (error instanceof XmlValidateError && error.details.length > 0) {
-    return error.details.map((detail) => ({
-      message: detail.message.trim(),
-      line: detail.line || null,
-      column: detail.col || null,
-      path: (detail as { xpath?: string | null }).xpath ?? null
-    }));
+  if (error && typeof error === 'object' && 'details' in error) {
+    const details = (error as { details?: unknown }).details;
+    if (Array.isArray(details) && details.length > 0) {
+      return details.map((detail: any) => ({
+        message: String(detail?.message ?? '').trim(),
+        line: detail?.line || null,
+        column: detail?.col || null,
+        path: detail?.xpath ?? null
+      }));
+    }
   }
   return [
     {
@@ -99,8 +105,12 @@ function toXsdErrors(error: unknown): XsdError[] {
   ];
 }
 
-export function validateSifenXml(xml: string, schema: SifenSchemaKey): ValidationResult {
-  let doc: XmlDocument;
+export async function validateSifenXml(
+  xml: string,
+  schema: SifenSchemaKey
+): Promise<ValidationResult> {
+  const { XmlDocument } = await loadLibxml();
+  let doc: any;
   try {
     doc = XmlDocument.fromString(xml);
   } catch (error) {
@@ -108,11 +118,12 @@ export function validateSifenXml(xml: string, schema: SifenSchemaKey): Validatio
   }
 
   try {
-    getValidator(schema).validate(doc);
+    const validator = await getValidator(schema);
+    validator.validate(doc);
     return { valid: true, errors: [] };
   } catch (error) {
     return { valid: false, errors: toXsdErrors(error) };
   } finally {
-    doc.dispose();
+    doc?.dispose?.();
   }
 }
