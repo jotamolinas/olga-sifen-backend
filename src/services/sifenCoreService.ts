@@ -75,52 +75,46 @@ export class SifenCoreService {
    * @returns Objeto con el CDC de 44 dígitos y el XML generado sin firmar
    */
 public static async generarDocumentoElectronico(params: any, data: any): Promise<GenerarDocumentoResponse> {
-    try {
-      const codSeg = String(
-        data?.codigoSeguridad ||
-          data?.dCodSeg ||
-          Math.floor(100000000 + Math.random() * 900000000)
-      )
-        .replace(/\D/g, '')
-        .padStart(9, '0')
-        .slice(0, 9);
+    const codSeg = String(
+      data?.codigoSeguridad ||
+        data?.dCodSeg ||
+        data?.seguridad?.codigoSeguridad ||
+        Math.floor(100000000 + Math.random() * 900000000)
+    )
+      .replace(/\D/g, '')
+      .padStart(9, '0')
+      .slice(0, 9);
 
-      const safeData = {
-        ...data,
-        codigoSeguridad: Number(codSeg),
-        dCodSeg: codSeg
-      };
+    const safeParams = {
+      ...params,
+      ruc: String(params?.ruc || '').trim(),
+      dveruc: String(params?.dveruc || params?.ruc?.split('-')?.[1] || '1').trim(),
+      codigoSeguridad: codSeg
+    };
 
-      let xml: string = await xmlgenLib.generateXMLDE(params, safeData);
+    const safeData = {
+      ...data,
+      codigoSeguridad: Number(codSeg),
+      dCodSeg: codSeg,
+      seguridad: { ...(data?.seguridad || {}), codigoSeguridad: codSeg }
+    };
 
-      if (!xml || typeof xml !== 'string') {
-        throw new Error('La librería xmlgen no retornó una cadena XML válida.');
-      }
+    const xml: string = await xmlgenLib.generateXMLDE(safeParams, safeData);
 
-      xml = xml.replace(
-        /<dCodSeg>(?:undefined|null|\s*)<\/dCodSeg>/gi,
-        `<dCodSeg>${codSeg}</dCodSeg>`
-      );
+    if (!xml || typeof xml !== 'string') {
+      throw new Error('La librería xmlgen no retornó una cadena XML válida.');
+    }
 
-      const matchDeId = xml.match(/<DE\s+[^>]*Id="([^"]+)"/i);
-      if (matchDeId && /undefined|null/i.test(matchDeId[1])) {
-        throw new Error(`La librería xmlgen generó un Id de <DE> inválido: ${matchDeId[1]}`);
-      }
+    const matchDeId = xml.match(/<DE\s+[^>]*Id="([^"]+)"/i);
+    const rawId = matchDeId ? matchDeId[1] : '';
 
-      const matchCdc =
-        xml.match(/<DE\s+[^>]*Id="([0-9]{44})"/i) || xml.match(/Id="([0-9]{44})"/i);
-      const cdc = matchCdc ? matchCdc[1] : '';
-
-      if (cdc.length !== 44) {
-        throw new Error(`CDC inválido tras generar XML (${cdc.length} dígitos): ${cdc}`);
-      }
-
-      return { cdc, xml };
-    } catch (error: any) {
+    if (!rawId || /undefined|null/i.test(rawId) || !/^[0-9]{44}$/.test(rawId)) {
       throw new Error(
-        `Error al generar Documento Electrónico SIFEN (v150): ${error.message || error}`
+        `xmlgen Id inválido (${rawId}) | keysData=${Object.keys(safeData || {}).join(',')} | ruc=${safeParams.ruc} dv=${safeParams.dveruc}`
       );
     }
+
+    return { cdc: rawId, xml };
   }
 
   /**
