@@ -81,12 +81,12 @@ function getValidator(schema: SifenSchemaKey): XsdValidator {
 }
 
 function toXsdErrors(error: unknown): XsdError[] {
-  if (error instanceof XmlValidateError && error.details.length > 0) {
+ if (error instanceof XmlValidateError && error.details.length > 0) {
     return error.details.map((detail) => ({
       message: detail.message.trim(),
       line: detail.line || null,
       column: detail.col || null,
-      path: detail.xpath ?? null
+      path: (detail as { xpath?: string | null }).xpath ?? null
     }));
   }
   return [
