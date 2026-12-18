@@ -241,14 +241,54 @@ export class SifenCoreService {
       console.log('📥 Respuesta recibida de SIFEN:', JSON.stringify(respuestaSet, null, 2));
 
       // Extraer datos del cuerpo de respuesta SOAP
-      const bodyData = respuestaSet?.rRetEnviDe || respuestaSet?.['ns2:rRetEnviDe'] || respuestaSet;
-      const resProc = bodyData?.rProtDe?.gResProc || bodyData?.gResProc;
+    const bodyData =
+        respuestaSet?.rRetEnviDe ||
+        respuestaSet?.['ns2:rRetEnviDe'] ||
+        respuestaSet;
+      const protDe =
+        bodyData?.rProtDe ||
+        bodyData?.['ns2:rProtDe'] ||
+        bodyData;
+      const resProc =
+        protDe?.gResProc ||
+        protDe?.['ns2:gResProc'] ||
+        bodyData?.gResProc ||
+        bodyData?.['ns2:gResProc'];
 
-      dCodRes = bodyData?.dCodRes || resProc?.dCodRes || bodyData?.dCodResLot || 'DESCONOCIDO';
-      dMsgRes = bodyData?.dMsgRes || resProc?.dMsgRes || bodyData?.dMsgResLot || 'Sin mensaje de SIFEN';
-      dFecProc = bodyData?.dFecProc || bodyData?.rProtDe?.dFecProc || new Date().toISOString();
-      dProtAut = bodyData?.rProtDe?.dProtAut || bodyData?.dProtAut || bodyData?.dId || '';
-      dEstRes = resProc?.dEstRes || (dCodRes === '0300' ? 'Aprobado' : (String(dCodRes).startsWith('0') ? 'Procesado' : 'Rechazado'));
+      dCodRes =
+        resProc?.dCodRes ||
+        resProc?.['ns2:dCodRes'] ||
+        bodyData?.dCodRes ||
+        bodyData?.['ns2:dCodRes'] ||
+        bodyData?.dCodResLot ||
+        'DESCONOCIDO';
+      dMsgRes =
+        resProc?.dMsgRes ||
+        resProc?.['ns2:dMsgRes'] ||
+        bodyData?.dMsgRes ||
+        bodyData?.['ns2:dMsgRes'] ||
+        bodyData?.dMsgResLot ||
+        'Sin mensaje de SIFEN';
+      dFecProc =
+        protDe?.dFecProc ||
+        protDe?.['ns2:dFecProc'] ||
+        bodyData?.dFecProc ||
+        new Date().toISOString();
+      dProtAut =
+        protDe?.dProtAut ||
+        protDe?.['ns2:dProtAut'] ||
+        bodyData?.dProtAut ||
+        bodyData?.dId ||
+        '';
+      dEstRes =
+        protDe?.dEstRes ||
+        protDe?.['ns2:dEstRes'] ||
+        resProc?.dEstRes ||
+        (dCodRes === '0300'
+          ? 'Aprobado'
+          : String(dCodRes).startsWith('0')
+            ? 'Procesado'
+            : 'Rechazado');
 
       detallesSifen = resProc || bodyData;
       respuestaRaw = respuestaSet;
