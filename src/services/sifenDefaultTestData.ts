@@ -156,7 +156,7 @@ export function obtenerDatosPruebaSifenV150(inputBody: any = {}): SifenParamsAnd
     tipoDocumento: Number(userData.tipoDocumento || 1),
     establecimiento: String(userData.establecimiento || params.establecimientos[0].codigo || '001'),
     punto: String(userData.punto || '001'),
-    numero: Number(userData.numero || 1),
+    numero: Number(userData.numero || Math.floor(2 + Math.random() * 90000)),
     codigoSeguridad,
     dCodSeg: String(codigoSeguridad),
     descripcion: String(userData.descripcion || 'Servicios Notariales y Protocolización'),
