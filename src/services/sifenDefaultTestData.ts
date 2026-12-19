@@ -23,9 +23,12 @@ function calcularDvRucParaguay(rucBase: string): string {
 
 export function obtenerDatosPruebaSifenV150(inputBody: any = {}): SifenParamsAndData {
   const now = new Date();
-  const fechaEnvioIso = now.toISOString().split('.')[0];
-  const fechaFacturaIso = new Date(now.getTime() - 10 * 60 * 1000).toISOString().split('.')[0];
-
+ const toLocalIso = (d: Date) => {
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  };
+  const fechaEnvioIso = toLocalIso(now);
+  const fechaFacturaIso = toLocalIso(new Date(now.getTime() - 10 * 60 * 1000));
   const userParams = inputBody?.params || inputBody?.emisor || {};
   const rucRaw = String(userParams.ruc || inputBody?.ruc || '80012345-6').trim();
   const rucBase = rucRaw.split('-')[0].replace(/\D/g, '') || '80012345';
@@ -50,22 +53,22 @@ export function obtenerDatosPruebaSifenV150(inputBody: any = {}): SifenParamsAnd
     establecimientos:
       Array.isArray(userParams.establecimientos) && userParams.establecimientos.length > 0
         ? userParams.establecimientos
-        : [
+       : [
             {
-              codigo: '001',
-              direccion: 'Avda. Mariscal López c/ San Martín',
-              numeroCasa: '1234',
-              complementoDireccion1: 'Edificio Plaza Notarial',
-              complementoDireccion2: 'Piso 2, Oficina 201',
-              departamento: 1,
-              departamentoDescripcion: 'CAPITAL',
-              distrito: 1,
-              distritoDescripcion: 'ASUNCION (DISTRITO)',
-              ciudad: 1,
-              ciudadDescripcion: 'ASUNCION (DISTRITO)',
-              telefono: '021600000',
-              email: 'notaria.olga@gmail.com',
-              denominacion: 'Casa Matriz Escribanía'
+              codigo: String(userParams.establecimiento || '001').padStart(3, '0'),
+              direccion: String(userParams.direccion || 'Sin dirección'),
+              numeroCasa: String(userParams.numeroCasa || '0'),
+              complementoDireccion1: String(userParams.complementoDireccion1 || ''),
+              complementoDireccion2: String(userParams.complementoDireccion2 || ''),
+              departamento: Number(userParams.departamento || 1),
+              departamentoDescripcion: String(userParams.departamentoDescripcion || 'CAPITAL'),
+              distrito: Number(userParams.distrito || 1),
+              distritoDescripcion: String(userParams.distritoDescripcion || 'ASUNCION (DISTRITO)'),
+              ciudad: Number(userParams.ciudad || 1),
+              ciudadDescripcion: String(userParams.ciudadDescripcion || 'ASUNCION (DISTRITO)'),
+              telefono: String(userParams.telefono || '021000000'),
+              email: String(userParams.correo || userParams.email || 'sin-correo@olga.com.py'),
+              denominacion: String(userParams.razonSocial || 'Casa Matriz')
             }
           ]
   };
