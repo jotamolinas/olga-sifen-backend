@@ -44,7 +44,7 @@ export function obtenerDatosPruebaSifenV150(inputBody: any = {}): SifenParamsAnd
     actividadesEconomicas:
       Array.isArray(userParams.actividadesEconomicas) && userParams.actividadesEconomicas.length > 0
         ? userParams.actividadesEconomicas
-        : [{ codigo: '69108', descripcion: 'Actividades jurídicas y notariales' }],
+        : [{ codigo: '69108', descripcion: 'Actividades notariales' }],
     timbradoNumero: String(userParams.timbradoNumero || '12567890'),
     timbradoFecha: String(userParams.timbradoFecha || '2026-01-01'),
     establecimientos:
