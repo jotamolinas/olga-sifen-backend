@@ -14,7 +14,7 @@ function calcularDvRucParaguay(rucBase: string): string {
   let k = 2;
   for (let i = clean.length - 1; i >= 0; i--) {
     total += Number(clean[i]) * k;
-    k = k === 7 ? 2 : k + 1;
+    k = k === 11 ? 2 : k + 1;
   }
   const resto = total % 11;
   const dv = resto > 1 ? 11 - resto : 0;
@@ -68,7 +68,7 @@ export function obtenerDatosPruebaSifenV150(inputBody: any = {}): SifenParamsAnd
               ciudadDescripcion: String(userParams.ciudadDescripcion || 'ASUNCION (DISTRITO)'),
               telefono: String(userParams.telefono || '021000000'),
               email: String(userParams.correo || userParams.email || 'sin-correo@olga.com.py'),
-              denominacion: String(userParams.razonSocial || 'Casa Matriz')
+              denominacion: String(userParams.denominacionSucursal || userParams.denominacion || 'Casa Matriz').trim().slice(0, 30)
             }
           ]
   };
