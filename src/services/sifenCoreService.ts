@@ -359,9 +359,10 @@ xml = xml.replace(/<dMonTiPag>(\d+)\.0+<\/dMonTiPag>/gi, '<dMonTiPag>$1</dMonTiP
       console.log(
         `📡 Transmitiendo DE a la SET (mTLS directo + QR) [Env: ${env}] [ID: ${idEnvio}] [CDC: ${cdc}]...`
       );
-     const respuestaSet = await setApiLib.recibe(
+     const xmlParaEnviar = xmlConQR.replace(/^<\?xml[^>]*\?>\s*/i, '').trim();
+      const respuestaSet = await setApiLib.recibe(
         idEnvio,
-        xmlConQR,
+        xmlParaEnviar,
         env,
         certPath,
         password
