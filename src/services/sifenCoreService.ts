@@ -157,7 +157,7 @@ xml = xml.replace(/<dMonTiPag>(\d+)\.0+<\/dMonTiPag>/gi, '<dMonTiPag>$1</dMonTiP
         let k = 2;
         for (let i = base43.length - 1; i >= 0; i--) {
           sum += Number(base43[i]) * k;
-          k = k === 7 ? 2 : k + 1;
+          k = k === 11 ? 2 : k + 1;
         }
         const resto = sum % 11;
         const dvCdc = String(resto > 1 ? 11 - resto : 0);
