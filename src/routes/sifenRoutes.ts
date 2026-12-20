@@ -361,8 +361,7 @@ const firmarXmlPruebaHandler = async (req: Request, res: Response): Promise<void
 const enviarSetPruebaHandler = async (req: Request, res: Response): Promise<void> => {
   let cdc = '';
   let xmlFirmado = '';
-  const sifenEnv: 'test' | 'prod' = ((req.body?.env || process.env.SIFEN_ENV || 'test').toLowerCase() === 'prod') ? 'prod' : 'test';
-
+  let sifenEnv: 'test' | 'prod' = ((req.body?.env || process.env.SIFEN_ENV || 'test').toLowerCase() === 'prod') ? 'prod' : 'test';
   try {
     const inputBody = req.body || {};
 
@@ -389,6 +388,9 @@ const enviarSetPruebaHandler = async (req: Request, res: Response): Promise<void
     // 2. Descargar dinámicamente el certificado .p12 desde Cloud Storage a /tmp/cert_{ruc}.p12 y obtener credenciales
     console.log(`🏢 [Tenant SaaS] Resolviendo inquilino y certificado .p12 para RUC: ${rucEmisor}...`);
     const tenantConfig = await TenantService.obtenerTenantPorRuc(rucEmisor);
+    if (!req.body?.env && tenantConfig.empresa?.ambiente) {
+  sifenEnv = tenantConfig.empresa.ambiente === 'prod' ? 'prod' : 'test';
+}
     const rutaParaFirma = tenantConfig.rutaLocalCertificado;
     const passwordCertificado = tenantConfig.empresa.claveCertificado;
     const idCSC = tenantConfig.empresa.idCsc || inputBody.idCSC || '0001';
