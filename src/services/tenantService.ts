@@ -348,6 +348,70 @@ export class TenantService {
     }
     cacheTenants.delete(rucNormalizado);
   }
+
+/**
+   * Obtiene e incrementa de forma atómica en Firestore el siguiente número correlativo de factura,
+   * separado por empresa, ambiente (test/prod), timbrado, establecimiento y punto de expedición.
+   */
+  public static async obtenerSiguienteNumeroDocumento(params: {
+    ruc: string;
+    ambiente: 'test' | 'prod';
+    timbradoNumero: string;
+    establecimiento?: string;
+    puntoExpedicion?: string;
+    tipoDocumento?: string;
+  }): Promise<{ numero: number; numeroFormateado: string; claveContador: string }> {
+    const rucNormalizado = this.normalizarRuc(params.ruc);
+    if (!rucNormalizado) {
+      throw new Error('Debe proporcionar un RUC válido para obtener la numeración correlativa.');
+    }
+
+    const ambiente = params.ambiente === 'prod' ? 'prod' : 'test';
+    const timbrado = String(params.timbradoNumero || '00000000').replace(/\D/g, '') || '00000000';
+    const est = String(params.establecimiento || '001').padStart(3, '0');
+    const pun = String(params.puntoExpedicion || '001').padStart(3, '0');
+    const tipo = String(params.tipoDocumento || '1');
+
+    const claveContador = `${ambiente}_${timbrado}_${est}_${pun}_tipo${tipo}`;
+    const firestore = FirebaseService.db;
+    const contadorRef = firestore
+      .collection(this.COLECCION_EMPRESAS)
+      .doc(rucNormalizado)
+      .collection('contadores')
+      .doc(claveContador);
+
+    const siguienteNumero = await firestore.runTransaction(async (tx) => {
+      const snap = await tx.get(contadorRef);
+      const ultimo = snap.exists ? Number(snap.data()?.ultimoNumero || 0) : 0;
+      const siguiente = ultimo + 1;
+
+      tx.set(
+        contadorRef,
+        {
+          ultimoNumero: siguiente,
+          numeroFormateado: String(siguiente).padStart(7, '0'),
+          ambiente,
+          timbradoNumero: timbrado,
+          establecimiento: est,
+          puntoExpedicion: pun,
+          tipoDocumento: tipo,
+          actualizadoEn: new Date().toISOString()
+        },
+        { merge: true }
+      );
+
+      return siguiente;
+    });
+
+    const numeroFormateado = String(siguienteNumero).padStart(7, '0');
+    console.log(`🔢 [Numeración Correlativa] ${rucNormalizado} (${claveContador}) -> ${est}-${pun}-${numeroFormateado}`);
+
+    return {
+      numero: siguienteNumero,
+      numeroFormateado,
+      claveContador
+    };
+  }  
 }
 
 export default TenantService;
