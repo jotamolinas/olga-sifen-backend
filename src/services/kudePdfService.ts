@@ -15,6 +15,17 @@ setInterval(() => {
   }
 }, 600000);
 
+// Paleta ejecutiva Negro, Gris y Rojo
+const COLOR_NEGRO = '#111827';
+const COLOR_ROJO = '#DC2626';
+const COLOR_TEXTO = '#1F2937';
+const COLOR_GRIS_TEXTO = '#4B5563';
+const COLOR_GRIS_SUAVE = '#6B7280';
+const COLOR_BORDE = '#D1D5DB';
+const COLOR_FONDO_CLARO = '#F3F4F6';
+const COLOR_FONDO_MUY_CLARO = '#F9FAFB';
+const COLOR_FONDO_MEDIO = '#E5E7EB';
+
 export class KudePdfService {
   /**
    * Formatea un CDC de 44 dígitos en bloques de 4 separados por guión para fácil lectura
@@ -85,13 +96,13 @@ export class KudePdfService {
    */
   private static construirFilasItems(kudeData: any, totales: any): any[] {
     const encabezado = [
-      { text: 'Cód.', bold: true, alignment: 'center', fillColor: '#0284c7', color: 'white', margin: [2, 3, 2, 3] },
-      { text: 'Descripción del Producto o Servicio', bold: true, fillColor: '#0284c7', color: 'white', margin: [2, 3, 2, 3] },
-      { text: 'Cant.', bold: true, alignment: 'center', fillColor: '#0284c7', color: 'white', margin: [2, 3, 2, 3] },
-      { text: 'P. Unitario', bold: true, alignment: 'right', fillColor: '#0284c7', color: 'white', margin: [2, 3, 2, 3] },
-      { text: 'Exentas', bold: true, alignment: 'right', fillColor: '#0284c7', color: 'white', margin: [2, 3, 2, 3] },
-      { text: 'IVA 5%', bold: true, alignment: 'right', fillColor: '#0284c7', color: 'white', margin: [2, 3, 2, 3] },
-      { text: 'IVA 10%', bold: true, alignment: 'right', fillColor: '#0284c7', color: 'white', margin: [2, 3, 2, 3] }
+      { text: 'Cód.', bold: true, alignment: 'center', fillColor: COLOR_NEGRO, color: 'white', margin: [2, 4, 2, 4] },
+      { text: 'Descripción del Producto o Servicio', bold: true, fillColor: COLOR_NEGRO, color: 'white', margin: [2, 4, 2, 4] },
+      { text: 'Cant.', bold: true, alignment: 'center', fillColor: COLOR_NEGRO, color: 'white', margin: [2, 4, 2, 4] },
+      { text: 'P. Unitario', bold: true, alignment: 'right', fillColor: COLOR_NEGRO, color: 'white', margin: [2, 4, 2, 4] },
+      { text: 'Exentas', bold: true, alignment: 'right', fillColor: COLOR_NEGRO, color: 'white', margin: [2, 4, 2, 4] },
+      { text: 'IVA 5%', bold: true, alignment: 'right', fillColor: COLOR_NEGRO, color: 'white', margin: [2, 4, 2, 4] },
+      { text: 'IVA 10%', bold: true, alignment: 'right', fillColor: COLOR_NEGRO, color: 'white', margin: [2, 4, 2, 4] }
     ];
 
     const items = Array.isArray(kudeData?.items) ? kudeData.items : [];
@@ -123,14 +134,16 @@ export class KudePdfService {
       const iva5 = item.iva5 !== undefined ? Number(item.iva5) : tasaIva === 5 ? totalItem : 0;
       const iva10 = item.iva10 !== undefined ? Number(item.iva10) : tasaIva === 10 ? totalItem : 0;
 
+      const bgFila = index % 2 === 1 ? COLOR_FONDO_MUY_CLARO : undefined;
+
       return [
-        { text: codigo, alignment: 'center', margin: [2, 3, 2, 3] },
-        { text: descripcion, margin: [2, 3, 2, 3] },
-        { text: String(cantidad), alignment: 'center', margin: [2, 3, 2, 3] },
-        { text: this.formatearNumero(precioUnitario), alignment: 'right', margin: [2, 3, 2, 3] },
-        { text: this.formatearNumero(exentas), alignment: 'right', margin: [2, 3, 2, 3] },
-        { text: this.formatearNumero(iva5), alignment: 'right', margin: [2, 3, 2, 3] },
-        { text: this.formatearNumero(iva10), alignment: 'right', margin: [2, 3, 2, 3] }
+        { text: codigo, alignment: 'center', fillColor: bgFila, margin: [2, 3, 2, 3] },
+        { text: descripcion, fillColor: bgFila, margin: [2, 3, 2, 3] },
+        { text: String(cantidad), alignment: 'center', fillColor: bgFila, margin: [2, 3, 2, 3] },
+        { text: this.formatearNumero(precioUnitario), alignment: 'right', fillColor: bgFila, margin: [2, 3, 2, 3] },
+        { text: this.formatearNumero(exentas), alignment: 'right', fillColor: bgFila, margin: [2, 3, 2, 3] },
+        { text: this.formatearNumero(iva5), alignment: 'right', fillColor: bgFila, margin: [2, 3, 2, 3] },
+        { text: this.formatearNumero(iva10), alignment: 'right', fillColor: bgFila, margin: [2, 3, 2, 3] }
       ];
     });
 
@@ -255,7 +268,7 @@ export class KudePdfService {
       text: razonSocialLimpia,
       fontSize: 12.5,
       bold: true,
-      color: '#0f172a'
+      color: COLOR_NEGRO
     });
 
     if (mostrarFantasia) {
@@ -263,31 +276,31 @@ export class KudePdfService {
         text: nombreFantasiaLimpio,
         fontSize: 9,
         italics: true,
-        color: '#475569',
+        color: COLOR_GRIS_TEXTO,
         margin: [0, 1, 0, 3]
       });
     }
 
     bloqueEmisorStack.push(
-      { text: `RUC: ${emisor.ruc}`, bold: true, fontSize: 9, margin: [0, 3, 0, 1] },
-      { text: `Dirección: ${emisor.direccion || '-'}`, margin: [0, 1, 0, 1] },
-      { text: `Tel: ${emisor.telefono || '-'} | E-mail: ${emisor.correo || '-'}` }
+      { text: `RUC: ${emisor.ruc}`, bold: true, fontSize: 9, color: COLOR_NEGRO, margin: [0, 3, 0, 1] },
+      { text: `Dirección: ${emisor.direccion || '-'}`, color: COLOR_TEXTO, margin: [0, 1, 0, 1] },
+      { text: `Tel: ${emisor.telefono || '-'} | E-mail: ${emisor.correo || '-'}`, color: COLOR_TEXTO }
     );
 
     if (emisor.actividadEconomica) {
       bloqueEmisorStack.push({
         text: `Actividad Económica: ${emisor.actividadEconomica}`,
         fontSize: 7.5,
-        color: '#475569',
+        color: COLOR_GRIS_TEXTO,
         margin: [0, 2, 0, 0]
       });
     }
 
     const bloqueRecuadroKude: any[] = [
-      { text: 'KUATIAHENDAHÁPE (KUDE)', fontSize: 9, bold: true, alignment: 'center', color: '#0f172a' },
-      { text: 'REPRESENTACIÓN GRÁFICA DE DOCUMENTO ELECTRÓNICO', fontSize: 6.5, alignment: 'center', color: '#64748b', margin: [0, 1, 0, 3] },
-      { text: tipoDocumento.toUpperCase(), fontSize: 10.5, bold: true, alignment: 'center', color: '#0369a1' },
-      { text: `Timbrado Nº: ${timbradoNumero}`, bold: true, alignment: 'center', fontSize: 9, margin: [0, 2, 0, 1] }
+      { text: 'KUATIAHENDAHÁPE (KUDE)', fontSize: 9, bold: true, alignment: 'center', color: COLOR_NEGRO },
+      { text: 'REPRESENTACIÓN GRÁFICA DE DOCUMENTO ELECTRÓNICO', fontSize: 6.5, alignment: 'center', color: COLOR_GRIS_SUAVE, margin: [0, 1, 0, 3] },
+      { text: tipoDocumento.toUpperCase(), fontSize: 10.5, bold: true, alignment: 'center', color: COLOR_ROJO },
+      { text: `Timbrado Nº: ${timbradoNumero}`, bold: true, alignment: 'center', fontSize: 9, color: COLOR_NEGRO, margin: [0, 2, 0, 1] }
     ];
 
     if (timbradoFecha) {
@@ -295,14 +308,14 @@ export class KudePdfService {
         text: `Inicio de Vigencia: ${timbradoFecha}`,
         fontSize: 7.5,
         alignment: 'center',
-        color: '#475569',
+        color: COLOR_GRIS_TEXTO,
         margin: [0, 0, 0, 1]
       });
     }
 
     bloqueRecuadroKude.push(
-      { text: `Nº: ${establecimiento}-${puntoExpedicion}-${numeroDocumento}`, fontSize: 10, bold: true, alignment: 'center' },
-      { text: `Fecha de Emisión: ${fechaEmisionFormateada}`, fontSize: 7.5, alignment: 'center', color: '#334155', margin: [0, 2, 0, 0] }
+      { text: `Nº: ${establecimiento}-${puntoExpedicion}-${numeroDocumento}`, fontSize: 10, bold: true, alignment: 'center', color: COLOR_NEGRO },
+      { text: `Fecha de Emisión: ${fechaEmisionFormateada}`, fontSize: 7.5, alignment: 'center', color: COLOR_GRIS_TEXTO, margin: [0, 2, 0, 0] }
     );
 
     try {
@@ -324,7 +337,7 @@ export class KudePdfService {
         defaultStyle: {
           font: 'Helvetica',
           fontSize: 8.5,
-          color: '#1f2937'
+          color: COLOR_TEXTO
         },
         content: [
           // 1. Encabezado principal: Emisor a la izquierda y Recuadro KUDE/Factura a la derecha
@@ -342,17 +355,17 @@ export class KudePdfService {
                     [
                       {
                         stack: bloqueRecuadroKude,
-                        fillColor: '#f8fafc',
+                        fillColor: COLOR_FONDO_MUY_CLARO,
                         margin: [5, 5, 5, 5]
                       }
                     ]
                   ]
                 },
                 layout: {
-                  hLineWidth: () => 0.8,
+                  hLineWidth: (i: number) => (i === 0 ? 2 : 0.8),
                   vLineWidth: () => 0.8,
-                  hLineColor: () => '#cbd5e1',
-                  vLineColor: () => '#cbd5e1'
+                  hLineColor: (i: number) => (i === 0 ? COLOR_ROJO : COLOR_BORDE),
+                  vLineColor: () => COLOR_BORDE
                 }
               }
             ],
@@ -360,7 +373,7 @@ export class KudePdfService {
             margin: [0, 0, 0, 12]
           },
 
-          // 2. Banner de Autorización SIFEN y CDC
+          // 2. Banner de Autorización SIFEN y CDC (gris claro con acento rojo y negro)
           {
             table: {
               widths: ['*'],
@@ -370,29 +383,29 @@ export class KudePdfService {
                     stack: [
                       {
                         columns: [
-                          { text: `CDC: ${cdcFormateado}`, bold: true, fontSize: 8, color: '#0f172a' },
-                          { text: `Protocolo SIFEN: ${numeroProtocolo}`, bold: true, fontSize: 8.5, alignment: 'right', color: '#047857' }
+                          { text: `CDC: ${cdcFormateado}`, bold: true, fontSize: 8, color: COLOR_NEGRO },
+                          { text: `Protocolo SIFEN: ${numeroProtocolo}`, bold: true, fontSize: 8.5, alignment: 'right', color: COLOR_ROJO }
                         ]
                       },
                       {
                         columns: [
-                          { text: `Estado: ${estadoAprobacion}`, fontSize: 7.5, color: '#065f46' },
-                          { text: `Fecha Autorización: ${fechaAprobacionFormateada}`, fontSize: 7.5, alignment: 'right', color: '#475569' }
+                          { text: `Estado: ${estadoAprobacion}`, bold: true, fontSize: 7.5, color: COLOR_NEGRO },
+                          { text: `Fecha Autorización: ${fechaAprobacionFormateada}`, fontSize: 7.5, alignment: 'right', color: COLOR_GRIS_TEXTO }
                         ],
                         margin: [0, 2, 0, 0]
                       }
                     ],
-                    fillColor: '#f0fdf4',
-                    margin: [5, 4, 5, 4]
+                    fillColor: COLOR_FONDO_CLARO,
+                    margin: [6, 4, 6, 4]
                   }
                 ]
               ]
             },
             layout: {
               hLineWidth: () => 0.8,
-              vLineWidth: () => 0.8,
-              hLineColor: () => '#86efac',
-              vLineColor: () => '#86efac'
+              vLineWidth: (i: number) => (i === 0 ? 3 : 0.8),
+              hLineColor: () => COLOR_BORDE,
+              vLineColor: (i: number) => (i === 0 ? COLOR_ROJO : COLOR_BORDE)
             },
             margin: [0, 0, 0, 10]
           },
@@ -408,7 +421,7 @@ export class KudePdfService {
                       {
                         width: '*',
                         stack: [
-                          { text: `Razón Social: ${receptor.razonSocial}`, bold: true },
+                          { text: `Razón Social: ${receptor.razonSocial}`, bold: true, color: COLOR_NEGRO },
                           { text: `RUC / Documento: ${receptor.ruc}`, margin: [0, 2, 0, 0] },
                           { text: `Dirección: ${receptor.direccion || '-'}`, margin: [0, 2, 0, 0] }
                         ]
@@ -416,14 +429,14 @@ export class KudePdfService {
                       {
                         width: 170,
                         stack: [
-                          { text: `Condición de Venta: ${condicionVenta}`, bold: true },
+                          { text: `Condición de Venta: ${condicionVenta}`, bold: true, color: COLOR_NEGRO },
                           { text: `Moneda: ${moneda}`, margin: [0, 2, 0, 0] },
                           { text: `Teléfono: ${receptor.telefono || '-'}`, margin: [0, 2, 0, 0] }
                         ]
                       }
                     ],
-                    fillColor: '#f1f5f9',
-                    margin: [5, 4, 5, 4]
+                    fillColor: COLOR_FONDO_MUY_CLARO,
+                    margin: [6, 5, 6, 5]
                   }
                 ]
               ]
@@ -431,24 +444,24 @@ export class KudePdfService {
             layout: {
               hLineWidth: () => 0.8,
               vLineWidth: () => 0.8,
-              hLineColor: () => '#cbd5e1',
-              vLineColor: () => '#cbd5e1'
+              hLineColor: () => COLOR_BORDE,
+              vLineColor: () => COLOR_BORDE
             },
             margin: [0, 0, 0, 10]
           },
 
-          // 4. Tabla de Ítems / Productos dinámica
+          // 4. Tabla de Ítems / Productos dinámica (columna Cód. ensanchada a 56)
           {
             table: {
               headerRows: 1,
-              widths: [42, '*', 30, 58, 48, 48, 58],
+              widths: [56, '*', 30, 56, 46, 46, 56],
               body: this.construirFilasItems(kudeData, totales)
             },
             layout: {
-              hLineWidth: () => 0.5,
+              hLineWidth: (i: number) => (i === 1 ? 1.5 : 0.5),
               vLineWidth: () => 0.5,
-              hLineColor: () => '#cbd5e1',
-              vLineColor: () => '#cbd5e1'
+              hLineColor: (i: number) => (i === 1 ? COLOR_ROJO : COLOR_BORDE),
+              vLineColor: () => COLOR_BORDE
             },
             margin: [0, 0, 0, 12]
           },
@@ -459,28 +472,28 @@ export class KudePdfService {
               {
                 width: '*',
                 stack: [
-                  { text: 'TOTAL EN LETRAS:', fontSize: 7.5, bold: true, color: '#475569' },
-                  { text: totales.totalEnLetras || 'CERO GUARANIES', fontSize: 8.5, bold: true, color: '#0f172a', margin: [0, 1, 0, 8] },
+                  { text: 'TOTAL EN LETRAS:', fontSize: 7.5, bold: true, color: COLOR_GRIS_TEXTO },
+                  { text: totales.totalEnLetras || 'CERO GUARANIES', fontSize: 8.5, bold: true, color: COLOR_NEGRO, margin: [0, 1, 0, 8] },
                   {
                     table: {
                       widths: ['*', '*', '*'],
                       body: [
                         [
-                          { text: 'Liquidación del IVA', colSpan: 3, bold: true, alignment: 'center', fillColor: '#e2e8f0', fontSize: 7.5, margin: [2, 3, 2, 3] },
+                          { text: 'Liquidación del IVA', colSpan: 3, bold: true, alignment: 'center', fillColor: COLOR_FONDO_MEDIO, color: COLOR_NEGRO, fontSize: 7.5, margin: [2, 3, 2, 3] },
                           {}, {}
                         ],
                         [
                           { text: `IVA 5%: ${this.formatearNumero(totales.totalIva5)} Gs.`, fontSize: 7.5, margin: [2, 4, 2, 4] },
                           { text: `IVA 10%: ${this.formatearNumero(totales.totalIva10)} Gs.`, fontSize: 7.5, margin: [2, 4, 2, 4] },
-                          { text: `Total IVA: ${this.formatearNumero(totales.totalIva)} Gs.`, fontSize: 7.5, bold: true, margin: [2, 4, 2, 4] }
+                          { text: `Total IVA: ${this.formatearNumero(totales.totalIva)} Gs.`, fontSize: 7.5, bold: true, color: COLOR_NEGRO, margin: [2, 4, 2, 4] }
                         ]
                       ]
                     },
                     layout: {
                       hLineWidth: () => 0.5,
                       vLineWidth: () => 0.5,
-                      hLineColor: () => '#cbd5e1',
-                      vLineColor: () => '#cbd5e1'
+                      hLineColor: () => COLOR_BORDE,
+                      vLineColor: () => COLOR_BORDE
                     }
                   }
                 ]
@@ -490,20 +503,20 @@ export class KudePdfService {
                 table: {
                   widths: ['*', 80],
                   body: [
-                    [{ text: 'Subtotal Exento:', fontSize: 7.5, margin: [2, 2, 2, 2] }, { text: `${this.formatearNumero(totales.subtotalExento)} Gs.`, alignment: 'right', fontSize: 7.5, margin: [2, 2, 2, 2] }],
-                    [{ text: 'Subtotal 5%:', fontSize: 7.5, margin: [2, 2, 2, 2] }, { text: `${this.formatearNumero(totales.subtotal5)} Gs.`, alignment: 'right', fontSize: 7.5, margin: [2, 2, 2, 2] }],
-                    [{ text: 'Subtotal 10%:', fontSize: 7.5, margin: [2, 2, 2, 2] }, { text: `${this.formatearNumero(totales.subtotal10)} Gs.`, alignment: 'right', fontSize: 7.5, margin: [2, 2, 2, 2] }],
+                    [{ text: 'Subtotal Exento:', fontSize: 7.5, margin: [3, 2, 3, 2] }, { text: `${this.formatearNumero(totales.subtotalExento)} Gs.`, alignment: 'right', fontSize: 7.5, margin: [3, 2, 3, 2] }],
+                    [{ text: 'Subtotal 5%:', fontSize: 7.5, margin: [3, 2, 3, 2] }, { text: `${this.formatearNumero(totales.subtotal5)} Gs.`, alignment: 'right', fontSize: 7.5, margin: [3, 2, 3, 2] }],
+                    [{ text: 'Subtotal 10%:', fontSize: 7.5, margin: [3, 2, 3, 2] }, { text: `${this.formatearNumero(totales.subtotal10)} Gs.`, alignment: 'right', fontSize: 7.5, margin: [3, 2, 3, 2] }],
                     [
-                      { text: 'TOTAL GENERAL:', bold: true, fontSize: 9, fillColor: '#0284c7', color: 'white', margin: [2, 3, 2, 3] },
-                      { text: `${this.formatearNumero(totales.totalGeneral)} Gs.`, bold: true, fontSize: 9, alignment: 'right', fillColor: '#0284c7', color: 'white', margin: [2, 3, 2, 3] }
+                      { text: 'TOTAL GENERAL:', bold: true, fontSize: 9, fillColor: COLOR_ROJO, color: 'white', margin: [3, 4, 3, 4] },
+                      { text: `${this.formatearNumero(totales.totalGeneral)} Gs.`, bold: true, fontSize: 9, alignment: 'right', fillColor: COLOR_ROJO, color: 'white', margin: [3, 4, 3, 4] }
                     ]
                   ]
                 },
                 layout: {
                   hLineWidth: () => 0.5,
                   vLineWidth: () => 0.5,
-                  hLineColor: () => '#cbd5e1',
-                  vLineColor: () => '#cbd5e1'
+                  hLineColor: () => COLOR_BORDE,
+                  vLineColor: () => COLOR_BORDE
                 }
               }
             ],
@@ -525,11 +538,11 @@ export class KudePdfService {
               {
                 width: '*',
                 stack: [
-                  { text: 'CONSULTA DE VALIDEZ DE ESTE DOCUMENTO ELECTRÓNICO', fontSize: 8.5, bold: true, color: '#0f172a' },
+                  { text: 'CONSULTA DE VALIDEZ DE ESTE DOCUMENTO ELECTRÓNICO', fontSize: 8.5, bold: true, color: COLOR_NEGRO },
                   {
                     text: 'Escanee el código QR o consulte la validez en el portal oficial de la DNIT ingresando el CDC:',
                     fontSize: 7.5,
-                    color: '#475569',
+                    color: COLOR_GRIS_TEXTO,
                     margin: [0, 3, 0, 4]
                   },
                   {
@@ -537,7 +550,7 @@ export class KudePdfService {
                     link: qrUrlLimpia,
                     fontSize: 8,
                     bold: true,
-                    color: '#0284c7',
+                    color: COLOR_ROJO,
                     decoration: 'underline',
                     margin: [0, 0, 0, 4]
                   },
@@ -545,14 +558,14 @@ export class KudePdfService {
                     text: `CDC: ${cdcFormateado}`,
                     fontSize: 7.5,
                     bold: true,
-                    color: '#0f172a',
+                    color: COLOR_NEGRO,
                     margin: [0, 0, 0, 6]
                   },
                   {
                     text: 'Este documento es una Representación Gráfica (KUDE) de un Documento Electrónico (DE) emitido conforme a las normativas de la Dirección Nacional de Ingresos Tributarios (DNIT) de la República del Paraguay.',
                     fontSize: 6.8,
                     italics: true,
-                    color: '#64748b'
+                    color: COLOR_GRIS_SUAVE
                   }
                 ],
                 margin: [10, 12, 0, 0]
