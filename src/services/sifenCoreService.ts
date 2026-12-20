@@ -439,11 +439,40 @@ xml = xml.replace(/<dMonTiPag>(\d+)\.0+<\/dMonTiPag>/gi, '<dMonTiPag>$1</dMonTiP
       dCodRes === '0260' || dCodRes === '0300' || dEstRes === 'Aprobado';
     const protocoloFinal = useMock ? dProtAut || '987654321' : dProtAut;
     const estadoFinal = dEstRes || (useMock ? 'Aprobado' : 'Rechazado');
+const xmlFuente = xmlFirmado;
+    const extraerDeBloque = (bloque: string, tag: string, fallback = ''): string => {
+      const m = bloque.match(new RegExp(`<${tag}>([\\s\\S]*?)<\\/${tag}>`, 'i'));
+      return m ? m[1].trim() : fallback;
+    };
 
+    const bloquesItems = xmlFuente.match(/<gCamItem>[\s\S]*?<\/gCamItem>/gi) || [];
+    const itemsKude = bloquesItems.map((bloque, idx) => {
+      const tasaIva = Number(extraerDeBloque(bloque, 'dTasaIVA', '10'));
+      const totalItem = Number(extraerDeBloque(bloque, 'dTotOpeItem', '0'));
+      return {
+        codigo: extraerDeBloque(bloque, 'dCodInt', String(idx + 1).padStart(3, '0')),
+        descripcion: extraerDeBloque(bloque, 'dDesProSer', 'Servicio / Producto'),
+        cantidad: Number(extraerDeBloque(bloque, 'dCantProSer', '1')),
+        precioUnitario: Number(extraerDeBloque(bloque, 'dPUniProSer', '0')),
+        tasaIva,
+        exentas: tasaIva === 0 ? totalItem : 0,
+        iva5: tasaIva === 5 ? totalItem : 0,
+        iva10: tasaIva === 10 ? totalItem : 0,
+        total: totalItem
+      };
+    });
+
+    const codActEco = extraerTag('cActEco', '');
+    const desActEco = extraerTag('dDesActEco', '');
+    const actividadEconomicaTexto =
+      codActEco && desActEco ? `${codActEco} - ${desActEco}` : desActEco || codActEco;
+    
     const kudeData = {
       cdc,
       tipoDocumento: 'Factura Electrónica',
       timbradoNumero: extraerTag('dNumTim', '12567890'),
+      timbradoFecha: extraerTag('dFeIniT', ''),
+      items: itemsKude,
       establecimiento: extraerTag('dEst', '001'),
       puntoExpedicion: extraerTag('dPunExp', '001'),
       numeroDocumento: extraerTag('dNumDoc', '0000001'),
@@ -457,7 +486,8 @@ xml = xml.replace(/<dMonTiPag>(\d+)\.0+<\/dMonTiPag>/gi, '<dMonTiPag>$1</dMonTiP
           opciones?.empresa?.nombreFantasia || opciones?.empresa?.razonSocial || 'DEMO SIFEN',
         direccion: opciones?.empresa?.direccion || 'Avda. Mariscal López 1234',
         telefono: opciones?.empresa?.telefono || '021-123456',
-        correo: opciones?.empresa?.correo || 'facturacion@empresa.com.py'
+        correo: opciones?.empresa?.correo || 'facturacion@empresa.com.py',
+        actividadEconomica: actividadEconomicaTexto,
       },
       receptor: {
         ruc: rucRecXml,
