@@ -410,41 +410,63 @@ const enviarSetPruebaHandler = async (req: Request, res: Response): Promise<void
         cdc = matchCdc ? matchCdc[1] : '';
       } else {
      const emp = tenantConfig.empresa as any;
-     const rucLimpio = String(emp?.ruc || rucEmisor || '').trim();
-     const [rucBaseTenant, dvTenant] = rucLimpio.split('-');
+        const rucLimpio = String(emp?.ruc || rucEmisor || '').trim();
+        const [rucBaseTenant, dvTenant] = rucLimpio.split('-');
 
-     const payloadConTenant = {
-       ...inputBody,
-       ruc: rucLimpio,
-       params: {
-         ...(inputBody.params || {}),
-         ruc: rucLimpio,
-         rucSinDv: rucBaseTenant,
-         dveruc: dvTenant || inputBody.params?.dveruc,
-         razonSocial: emp?.razonSocial || inputBody.params?.razonSocial,
-         nombreFantasia: emp?.nombreFantasia || emp?.razonSocial || inputBody.params?.nombreFantasia,
-         timbradoNumero: emp?.timbradoNumero || inputBody.params?.timbradoNumero,
-         timbradoFecha: emp?.timbradoFecha || inputBody.params?.timbradoFecha,
-         establecimiento: emp?.establecimiento || inputBody.params?.establecimiento,
-         direccion: emp?.direccion || inputBody.params?.direccion,
-         telefono: emp?.telefono || inputBody.params?.telefono,
-         correo: emp?.correo || inputBody.params?.correo,
-         denominacionSucursal: emp?.denominacionSucursal || inputBody.params?.denominacionSucursal,
-         actividadesEconomicas:
-           Array.isArray(emp?.actividadesEconomicas) && emp.actividadesEconomicas.length > 0
-             ? emp.actividadesEconomicas
-             : inputBody.params?.actividadesEconomicas,
-         establecimientos:
-           Array.isArray(emp?.establecimientos) && emp.establecimientos.length > 0
-             ? emp.establecimientos
-             : inputBody.params?.establecimientos
-       },
-       data: {
-         ...(inputBody.data || {}),
-         establecimiento: emp?.establecimiento || inputBody.data?.establecimiento,
-         punto: emp?.puntoExpedicion || inputBody.data?.punto
-       }
-     };
+        const esVistaPreviaMock =
+          inputBody.mockResponse === true ||
+          (inputBody.mockResponse === undefined &&
+            process.env.USE_MOCK_SIFEN_RESPONSE?.trim().toLowerCase() === 'true');
+
+        let numeroDocumentoCorrelativo: string | undefined = inputBody.data?.numero
+          ? String(inputBody.data.numero).padStart(7, '0')
+          : undefined;
+
+        if (!esVistaPreviaMock && !numeroDocumentoCorrelativo) {
+          const resContador = await TenantService.obtenerSiguienteNumeroDocumento({
+            ruc: rucLimpio,
+            ambiente: sifenEnv,
+            timbradoNumero: String(emp?.timbradoNumero || inputBody.params?.timbradoNumero || '00000000'),
+            establecimiento: String(emp?.establecimiento || inputBody.data?.establecimiento || '001'),
+            puntoExpedicion: String(emp?.puntoExpedicion || inputBody.data?.punto || '001'),
+            tipoDocumento: String(inputBody.data?.tipoDocumento || '1')
+          });
+          numeroDocumentoCorrelativo = resContador.numeroFormateado;
+        }
+
+        const payloadConTenant = {
+          ...inputBody,
+          ruc: rucLimpio,
+          params: {
+            ...(inputBody.params || {}),
+            ruc: rucLimpio,
+            rucSinDv: rucBaseTenant,
+            dveruc: dvTenant || inputBody.params?.dveruc,
+            razonSocial: emp?.razonSocial || inputBody.params?.razonSocial,
+            nombreFantasia: emp?.nombreFantasia || emp?.razonSocial || inputBody.params?.nombreFantasia,
+            timbradoNumero: emp?.timbradoNumero || inputBody.params?.timbradoNumero,
+            timbradoFecha: emp?.timbradoFecha || inputBody.params?.timbradoFecha,
+            establecimiento: emp?.establecimiento || inputBody.params?.establecimiento,
+            direccion: emp?.direccion || inputBody.params?.direccion,
+            telefono: emp?.telefono || inputBody.params?.telefono,
+            correo: emp?.correo || inputBody.params?.correo,
+            denominacionSucursal: emp?.denominacionSucursal || inputBody.params?.denominacionSucursal,
+            actividadesEconomicas:
+              Array.isArray(emp?.actividadesEconomicas) && emp.actividadesEconomicas.length > 0
+                ? emp.actividadesEconomicas
+                : inputBody.params?.actividadesEconomicas,
+            establecimientos:
+              Array.isArray(emp?.establecimientos) && emp.establecimientos.length > 0
+                ? emp.establecimientos
+                : inputBody.params?.establecimientos
+          },
+          data: {
+            ...(inputBody.data || {}),
+            establecimiento: emp?.establecimiento || inputBody.data?.establecimiento,
+            punto: emp?.puntoExpedicion || inputBody.data?.punto,
+            ...(numeroDocumentoCorrelativo ? { numero: numeroDocumentoCorrelativo } : {})
+          }
+        };
 
         const { params, data } = obtenerDatosPruebaSifenV150(payloadConTenant);
         const resGen = await SifenCoreService.generarDocumentoElectronico(params, data);
