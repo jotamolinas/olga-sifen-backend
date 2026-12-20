@@ -730,14 +730,86 @@ const { validateSifenXml } = await import('./sifenSchemaValidator.js');
   public static get setApi() {
     return setApiLib;
   }
-  static numeroALetrasGuaranies(monto: number): string {
+   static numeroALetrasGuaranies(monto: number): string {
     const num = Math.round(Math.abs(Number(monto) || 0));
     if (num === 0) return 'CERO GUARANIES';
+    if (num === 1) return 'UN GUARANI';
 
     const unidades = ['', 'UN', 'DOS', 'TRES', 'CUATRO', 'CINCO', 'SEIS', 'SIETE', 'OCHO', 'NUEVE'];
     const especiales = ['DIEZ', 'ONCE', 'DOCE', 'TRECE', 'CATORCE', 'QUINCE', 'DIECISEIS', 'DIECISIETE', 'DIECIOCHO', 'DIECINUEVE'];
     const decenas = ['', '', 'VEINTE', 'TREINTA', 'CUARENTA', 'CINCUENTA', 'SESENTA', 'SETENTA', 'OCHENTA', 'NOVENTA'];
-    const centenas = ['', 'CIENTO', 'DOSCIENTOS', 'TRESCIENTOS', 'CUATROCIENTOS', 'QUINIENTOS', 'SEISCIENTOS', 'SETECIENTOS';
+    const centenas = ['', 'CIENTO', 'DOSCIENTOS', 'TRESCIENTOS', 'CUATROCIENTOS', 'QUINIENTOS', 'SEISCIENTOS', 'SETECIENTOS', 'OCHOCIENTOS', 'NOVECIENTOS'];
+
+    const convertirGrupo = (n: number): string => {
+      if (n === 0) return '';
+      if (n === 100) return 'CIEN';
+
+      let texto = '';
+      const c = Math.floor(n / 100);
+      const d = Math.floor((n % 100) / 10);
+      const u = n % 10;
+      const dosDigitos = n % 100;
+
+      if (c > 0) {
+        texto += `${centenas[c]} `;
+      }
+
+      if (dosDigitos >= 10 && dosDigitos <= 19) {
+        texto += especiales[dosDigitos - 10];
+      } else if (dosDigitos >= 20 && dosDigitos <= 29) {
+        texto += u === 0 ? 'VEINTE' : (u === 1 ? 'VEINTIUN' : `VEINTI${unidades[u]}`);
+      } else {
+        if (d > 2) {
+          texto += decenas[d];
+          if (u > 0) texto += ' Y ';
+        }
+        if (u > 0) {
+          texto += unidades[u];
+        }
+      }
+
+      return texto.trim();
+   };
+
+    // Soporta hasta 999.999.999.999 (casi un billón de guaraníes)
+    const milesDeMillones = Math.floor(num / 1000000000);
+    const millones = Math.floor((num % 1000000000) / 1000000);
+    const miles = Math.floor((num % 1000000) / 1000);
+    const resto = num % 1000;
+
+    const partes: string[] = [];
+
+    if (milesDeMillones > 0) {
+      partes.push(milesDeMillones === 1 ? 'MIL' : `${convertirGrupo(milesDeMillones)} MIL`);
+      if (millones === 0) {
+        partes.push('MILLONES');
+      }
+    }
+
+    if (millones > 0) {
+      if (millones === 1 && milesDeMillones === 0) {
+        partes.push('UN MILLON');
+      } else {
+        partes.push(`${convertirGrupo(millones)} MILLONES`);
+      }
+    }
+
+    if (miles > 0) {
+      partes.push(miles === 1 ? 'MIL' : `${convertirGrupo(miles)} MIL`);
+    }
+
+    if (resto > 0) {
+      partes.push(convertirGrupo(resto));
+    }
+
+    const textoFinal = partes.join(' ').trim();
+
+    if ((milesDeMillones > 0 || millones > 0) && miles === 0 && resto === 0) {
+      return `${textoFinal} DE GUARANIES`;
+    }
+
+    return `${textoFinal} GUARANIES`;
+  }
 }
 
 export default SifenCoreService;
