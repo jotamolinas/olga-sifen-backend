@@ -317,10 +317,10 @@ xml = xml.replace(/<dMonTiPag>(\d+)\.0+<\/dMonTiPag>/gi, '<dMonTiPag>$1</dMonTiP
     }
 
     // Flag de bypass: variable de entorno USE_MOCK_SIFEN_RESPONSE o parámetro explícito
-    const useMock =
+   const useMock =
       opciones?.mockResponse !== undefined
         ? Boolean(opciones.mockResponse)
-        : process.env.USE_MOCK_SIFEN_RESPONSE?.trim().toLowerCase() !== 'false';
+        : process.env.USE_MOCK_SIFEN_RESPONSE?.trim().toLowerCase() === 'true';
 
     let dCodRes = '';
     let dMsgRes = '';
@@ -448,7 +448,7 @@ xml = xml.replace(/<dMonTiPag>(\d+)\.0+<\/dMonTiPag>/gi, '<dMonTiPag>$1</dMonTiP
       puntoExpedicion: extraerTag('dPunExp', '001'),
       numeroDocumento: extraerTag('dNumDoc', '0000001'),
       fechaEmision: extraerTag('dFeEmiDE', new Date().toISOString()),
-      condicionVenta: 'Contado',
+      condicionVenta: extraerTag('dDCondOpe', 'Contado'),
       moneda: extraerTag('cMoneOpe', 'PYG'),
       emisor: {
         ruc: opciones?.empresa?.ruc || '80012345-6',
@@ -473,7 +473,7 @@ xml = xml.replace(/<dMonTiPag>(\d+)\.0+<\/dMonTiPag>/gi, '<dMonTiPag>$1</dMonTiP
         totalIva10: iva10,
         totalIva: totIva,
         totalGeneral: totGral,
-        totalEnLetras: 'CIEN MIL GUARANIES'
+     totalEnLetras: SifenCoreService.numeroALetrasGuaranies(totGral)
       },
       datosAprobacion: {
         numeroProtocolo: protocoloFinal,
@@ -730,6 +730,14 @@ const { validateSifenXml } = await import('./sifenSchemaValidator.js');
   public static get setApi() {
     return setApiLib;
   }
+  static numeroALetrasGuaranies(monto: number): string {
+    const num = Math.round(Math.abs(Number(monto) || 0));
+    if (num === 0) return 'CERO GUARANIES';
+
+    const unidades = ['', 'UN', 'DOS', 'TRES', 'CUATRO', 'CINCO', 'SEIS', 'SIETE', 'OCHO', 'NUEVE'];
+    const especiales = ['DIEZ', 'ONCE', 'DOCE', 'TRECE', 'CATORCE', 'QUINCE', 'DIECISEIS', 'DIECISIETE', 'DIECIOCHO', 'DIECINUEVE'];
+    const decenas = ['', '', 'VEINTE', 'TREINTA', 'CUARENTA', 'CINCUENTA', 'SESENTA', 'SETENTA', 'OCHENTA', 'NOVENTA'];
+    const centenas = ['', 'CIENTO', 'DOSCIENTOS', 'TRESCIENTOS', 'CUATROCIENTOS', 'QUINIENTOS', 'SEISCIENTOS', 'SETECIENTOS', '
 }
 
 export default SifenCoreService;
