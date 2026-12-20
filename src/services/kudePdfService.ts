@@ -30,6 +30,114 @@ export class KudePdfService {
   }
 
   /**
+   * Formatea fechas ISO (locales o UTC) a formato legible de Paraguay: DD/MM/YYYY HH:mm:ss
+   */
+  private static formatearFechaHoraPy(valor?: string): string {
+    if (!valor) return '-';
+    const limpio = String(valor).trim();
+
+    // Si ya viene como ISO local sin zona (ej. 2026-12-20T02:59:20), no desplazar horas
+    const matchLocal = limpio.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})$/);
+    if (matchLocal) {
+      const [, anio, mes, dia, hora, min, seg] = matchLocal;
+      return `${dia}/${mes}/${anio} ${hora}:${min}:${seg}`;
+    }
+
+    const fecha = new Date(limpio);
+    if (Number.isNaN(fecha.getTime())) return limpio;
+
+    return new Intl.DateTimeFormat('es-PY', {
+      timeZone: 'America/Asuncion',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false
+    }).format(fecha);
+  }
+
+  /**
+   * Formatea solo fecha (YYYY-MM-DD -> DD/MM/YYYY)
+   */
+  private static formatearFechaSimple(valor?: string): string {
+    if (!valor) return '';
+    const limpio = String(valor).trim();
+    const match = limpio.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (match) {
+      const [, anio, mes, dia] = match;
+      return `${dia}/${mes}/${anio}`;
+    }
+    return limpio;
+  }
+
+  /**
+   * Formatea montos en Guaraníes con separador de miles
+   */
+  private static formatearNumero(valor: any): string {
+    const num = Number(valor || 0);
+    return Number.isFinite(num) ? Math.round(num).toLocaleString('es-PY') : '0';
+  }
+
+  /**
+   * Construye las filas de la tabla de ítems a partir de kudeData.items (o respaldo seguro)
+   */
+  private static construirFilasItems(kudeData: any, totales: any): any[] {
+    const encabezado = [
+      { text: 'Cód.', bold: true, alignment: 'center', fillColor: '#0284c7', color: 'white', margin: [2, 3, 2, 3] },
+      { text: 'Descripción del Producto o Servicio', bold: true, fillColor: '#0284c7', color: 'white', margin: [2, 3, 2, 3] },
+      { text: 'Cant.', bold: true, alignment: 'center', fillColor: '#0284c7', color: 'white', margin: [2, 3, 2, 3] },
+      { text: 'P. Unitario', bold: true, alignment: 'right', fillColor: '#0284c7', color: 'white', margin: [2, 3, 2, 3] },
+      { text: 'Exentas', bold: true, alignment: 'right', fillColor: '#0284c7', color: 'white', margin: [2, 3, 2, 3] },
+      { text: 'IVA 5%', bold: true, alignment: 'right', fillColor: '#0284c7', color: 'white', margin: [2, 3, 2, 3] },
+      { text: 'IVA 10%', bold: true, alignment: 'right', fillColor: '#0284c7', color: 'white', margin: [2, 3, 2, 3] }
+    ];
+
+    const items = Array.isArray(kudeData?.items) ? kudeData.items : [];
+
+    if (items.length === 0) {
+      return [
+        encabezado,
+        [
+          { text: '001', alignment: 'center', margin: [2, 3, 2, 3] },
+          { text: 'Servicios Profesionales / Facturación Electrónica', margin: [2, 3, 2, 3] },
+          { text: '1', alignment: 'center', margin: [2, 3, 2, 3] },
+          { text: this.formatearNumero(totales.totalGeneral), alignment: 'right', margin: [2, 3, 2, 3] },
+          { text: this.formatearNumero(totales.subtotalExento), alignment: 'right', margin: [2, 3, 2, 3] },
+          { text: this.formatearNumero(totales.subtotal5), alignment: 'right', margin: [2, 3, 2, 3] },
+          { text: this.formatearNumero(totales.subtotal10), alignment: 'right', margin: [2, 3, 2, 3] }
+        ]
+      ];
+    }
+
+    const filas = items.map((item: any, index: number) => {
+      const codigo = String(item.codigo || item.dCodInt || String(index + 1).padStart(3, '0'));
+      const descripcion = String(item.descripcion || item.dDesProSer || 'Servicio / Producto');
+      const cantidad = Number(item.cantidad ?? item.dCantProSer ?? 1);
+      const precioUnitario = Number(item.precioUnitario ?? item.dPUniProSer ?? 0);
+      const totalItem = Number(item.total ?? item.dTotOpeItem ?? cantidad * precioUnitario);
+      const tasaIva = Number(item.tasaIva ?? item.dTasaIVA ?? 10);
+
+      const exentas = item.exentas !== undefined ? Number(item.exentas) : tasaIva === 0 ? totalItem : 0;
+      const iva5 = item.iva5 !== undefined ? Number(item.iva5) : tasaIva === 5 ? totalItem : 0;
+      const iva10 = item.iva10 !== undefined ? Number(item.iva10) : tasaIva === 10 ? totalItem : 0;
+
+      return [
+        { text: codigo, alignment: 'center', margin: [2, 3, 2, 3] },
+        { text: descripcion, margin: [2, 3, 2, 3] },
+        { text: String(cantidad), alignment: 'center', margin: [2, 3, 2, 3] },
+        { text: this.formatearNumero(precioUnitario), alignment: 'right', margin: [2, 3, 2, 3] },
+        { text: this.formatearNumero(exentas), alignment: 'right', margin: [2, 3, 2, 3] },
+        { text: this.formatearNumero(iva5), alignment: 'right', margin: [2, 3, 2, 3] },
+        { text: this.formatearNumero(iva10), alignment: 'right', margin: [2, 3, 2, 3] }
+      ];
+    });
+
+    return [encabezado, ...filas];
+  }
+
+  /**
    * Obtiene un PDF previamente generado desde el cache por su CDC
    */
   public static obtenerDeCache(cdc: string): Buffer | undefined {
@@ -58,13 +166,16 @@ export class KudePdfService {
       kudeData?.datosAprobacion?.numeroProtocolo ||
       kudeData?.sifen?.numeroProtocolo ||
       kudeData?.dProtAut ||
-      '987654321';
+      '-';
 
-    const fechaAprobacion =
+    const fechaEmisionRaw = kudeData?.fechaEmision || new Date().toISOString();
+    const fechaAprobacionRaw =
       kudeData?.datosAprobacion?.fechaAutorizacion ||
       kudeData?.sifen?.fechaAutorizacion ||
-      kudeData?.fechaEmision ||
-      new Date().toISOString();
+      fechaEmisionRaw;
+
+    const fechaEmisionFormateada = this.formatearFechaHoraPy(fechaEmisionRaw);
+    const fechaAprobacionFormateada = this.formatearFechaHoraPy(fechaAprobacionRaw);
 
     const estadoAprobacion =
       kudeData?.datosAprobacion?.estado ||
@@ -79,7 +190,9 @@ export class KudePdfService {
 
     // Eliminación estricta de 'undefined' antes de pasarle la URL a pdfmake
     const qrUrlLimpia = rawQrUrl.replace(/undefined/g, '0001').replace(/null/g, '0001');
-    console.log("URL QR LIMPIA:", qrUrlLimpia);
+    const portalConsultaVisible = qrUrlLimpia.includes('consultas-test')
+      ? 'https://ekuatia.set.gov.py/consultas-test'
+      : 'https://ekuatia.set.gov.py/consultas';
 
     if (kudeData?.qr) {
       kudeData.qr.url = qrUrlLimpia;
@@ -88,7 +201,7 @@ export class KudePdfService {
     const emisor = kudeData?.emisor || {
       ruc: '80069999-1',
       razonSocial: 'EMPRESA DEMO S.A.',
-      nombreFantasia: 'DEMO SIFEN',
+      nombreFantasia: '',
       direccion: 'Avda. Mariscal López 1234',
       telefono: '021-123456',
       correo: 'facturacion@empresa.com.py'
@@ -113,12 +226,84 @@ export class KudePdfService {
     };
 
     const timbradoNumero = kudeData?.timbradoNumero || '12567890';
+    const timbradoFecha = this.formatearFechaSimple(kudeData?.timbradoFecha);
     const establecimiento = kudeData?.establecimiento || '001';
     const puntoExpedicion = kudeData?.puntoExpedicion || '001';
     const numeroDocumento = kudeData?.numeroDocumento || '0000001';
     const tipoDocumento = kudeData?.tipoDocumento || 'Factura Electrónica';
     const condicionVenta = kudeData?.condicionVenta || 'Contado';
     const moneda = kudeData?.moneda || 'PYG';
+
+    // Evitar repetir el nombre de fantasía si es igual a la razón social
+    const razonSocialLimpia = String(emisor.razonSocial || '').trim();
+    const nombreFantasiaLimpio = String(emisor.nombreFantasia || '').trim();
+    const mostrarFantasia =
+      nombreFantasiaLimpio.length > 0 &&
+      nombreFantasiaLimpio.toLowerCase() !== razonSocialLimpia.toLowerCase();
+
+    const bloqueEmisorStack: any[] = [];
+
+    if (typeof emisor.logoBase64 === 'string' && emisor.logoBase64.startsWith('data:image/')) {
+      bloqueEmisorStack.push({
+        image: emisor.logoBase64,
+        fit: [110, 42],
+        margin: [0, 0, 0, 5]
+      });
+    }
+
+    bloqueEmisorStack.push({
+      text: razonSocialLimpia,
+      fontSize: 12.5,
+      bold: true,
+      color: '#0f172a'
+    });
+
+    if (mostrarFantasia) {
+      bloqueEmisorStack.push({
+        text: nombreFantasiaLimpio,
+        fontSize: 9,
+        italics: true,
+        color: '#475569',
+        margin: [0, 1, 0, 3]
+      });
+    }
+
+    bloqueEmisorStack.push(
+      { text: `RUC: ${emisor.ruc}`, bold: true, fontSize: 9, margin: [0, 3, 0, 1] },
+      { text: `Dirección: ${emisor.direccion || '-'}`, margin: [0, 1, 0, 1] },
+      { text: `Tel: ${emisor.telefono || '-'} | E-mail: ${emisor.correo || '-'}` }
+    );
+
+    if (emisor.actividadEconomica) {
+      bloqueEmisorStack.push({
+        text: `Actividad Económica: ${emisor.actividadEconomica}`,
+        fontSize: 7.5,
+        color: '#475569',
+        margin: [0, 2, 0, 0]
+      });
+    }
+
+    const bloqueRecuadroKude: any[] = [
+      { text: 'KUATIAHENDAHÁPE (KUDE)', fontSize: 9, bold: true, alignment: 'center', color: '#0f172a' },
+      { text: 'REPRESENTACIÓN GRÁFICA DE DOCUMENTO ELECTRÓNICO', fontSize: 6.5, alignment: 'center', color: '#64748b', margin: [0, 1, 0, 3] },
+      { text: tipoDocumento.toUpperCase(), fontSize: 10.5, bold: true, alignment: 'center', color: '#0369a1' },
+      { text: `Timbrado Nº: ${timbradoNumero}`, bold: true, alignment: 'center', fontSize: 9, margin: [0, 2, 0, 1] }
+    ];
+
+    if (timbradoFecha) {
+      bloqueRecuadroKude.push({
+        text: `Inicio de Vigencia: ${timbradoFecha}`,
+        fontSize: 7.5,
+        alignment: 'center',
+        color: '#475569',
+        margin: [0, 0, 0, 1]
+      });
+    }
+
+    bloqueRecuadroKude.push(
+      { text: `Nº: ${establecimiento}-${puntoExpedicion}-${numeroDocumento}`, fontSize: 10, bold: true, alignment: 'center' },
+      { text: `Fecha de Emisión: ${fechaEmisionFormateada}`, fontSize: 7.5, alignment: 'center', color: '#334155', margin: [0, 2, 0, 0] }
+    );
 
     try {
       // Configuración de fuentes PostScript nativas (sin dependencias externas de archivos .ttf)
@@ -147,13 +332,7 @@ export class KudePdfService {
             columns: [
               {
                 width: '*',
-                stack: [
-                  { text: emisor.razonSocial, fontSize: 13, bold: true, color: '#0f172a' },
-                  { text: emisor.nombreFantasia || '', fontSize: 9.5, italics: true, color: '#475569', margin: [0, 2, 0, 4] },
-                  { text: `RUC: ${emisor.ruc}`, bold: true, fontSize: 9.5 },
-                  { text: `Dirección: ${emisor.direccion}`, margin: [0, 2, 0, 1] },
-                  { text: `Tel: ${emisor.telefono || '-'} | E-mail: ${emisor.correo || '-'}` }
-                ]
+                stack: bloqueEmisorStack
               },
               {
                 width: 215,
@@ -162,16 +341,9 @@ export class KudePdfService {
                   body: [
                     [
                       {
-                        stack: [
-                          { text: 'KUATIAHENDAHÁPE (KUDE)', fontSize: 9, bold: true, alignment: 'center', color: '#0f172a' },
-                          { text: 'REPRESENTACIÓN GRÁFICA DE DOCUMENTO ELECTRÓNICO', fontSize: 6.5, alignment: 'center', color: '#64748b', margin: [0, 1, 0, 3] },
-                          { text: tipoDocumento.toUpperCase(), fontSize: 10.5, bold: true, alignment: 'center', color: '#0369a1' },
-                          { text: `Timbrado Nº: ${timbradoNumero}`, bold: true, alignment: 'center', fontSize: 9, margin: [0, 2, 0, 1] },
-                          { text: `Nº: ${establecimiento}-${puntoExpedicion}-${numeroDocumento}`, fontSize: 10, bold: true, alignment: 'center' },
-                          { text: `Fecha: ${new Date(fechaAprobacion).toLocaleString('es-PY')}`, fontSize: 7.5, alignment: 'center', color: '#334155', margin: [0, 2, 0, 0] }
-                        ],
+                        stack: bloqueRecuadroKude,
                         fillColor: '#f8fafc',
-                        margin: [4, 4, 4, 4]
+                        margin: [5, 5, 5, 5]
                       }
                     ]
                   ]
@@ -184,6 +356,7 @@ export class KudePdfService {
                 }
               }
             ],
+            columnGap: 10,
             margin: [0, 0, 0, 12]
           },
 
@@ -204,13 +377,13 @@ export class KudePdfService {
                       {
                         columns: [
                           { text: `Estado: ${estadoAprobacion}`, fontSize: 7.5, color: '#065f46' },
-                          { text: `Fecha Autorización: ${fechaAprobacion}`, fontSize: 7.5, alignment: 'right', color: '#475569' }
+                          { text: `Fecha Autorización: ${fechaAprobacionFormateada}`, fontSize: 7.5, alignment: 'right', color: '#475569' }
                         ],
                         margin: [0, 2, 0, 0]
                       }
                     ],
                     fillColor: '#f0fdf4',
-                    margin: [4, 3, 4, 3]
+                    margin: [5, 4, 5, 4]
                   }
                 ]
               ]
@@ -237,7 +410,7 @@ export class KudePdfService {
                         stack: [
                           { text: `Razón Social: ${receptor.razonSocial}`, bold: true },
                           { text: `RUC / Documento: ${receptor.ruc}`, margin: [0, 2, 0, 0] },
-                          { text: `Dirección: ${receptor.direccion}`, margin: [0, 2, 0, 0] }
+                          { text: `Dirección: ${receptor.direccion || '-'}`, margin: [0, 2, 0, 0] }
                         ]
                       },
                       {
@@ -264,31 +437,12 @@ export class KudePdfService {
             margin: [0, 0, 0, 10]
           },
 
-          // 4. Tabla de Ítems / Productos
+          // 4. Tabla de Ítems / Productos dinámica
           {
             table: {
               headerRows: 1,
-              widths: [30, '*', 35, 60, 50, 50, 60],
-              body: [
-                [
-                  { text: 'Cód.', bold: true, alignment: 'center', fillColor: '#0284c7', color: 'white' },
-                  { text: 'Descripción del Producto o Servicio', bold: true, fillColor: '#0284c7', color: 'white' },
-                  { text: 'Cant.', bold: true, alignment: 'center', fillColor: '#0284c7', color: 'white' },
-                  { text: 'P. Unitario', bold: true, alignment: 'right', fillColor: '#0284c7', color: 'white' },
-                  { text: 'Exentas', bold: true, alignment: 'right', fillColor: '#0284c7', color: 'white' },
-                  { text: 'IVA 5%', bold: true, alignment: 'right', fillColor: '#0284c7', color: 'white' },
-                  { text: 'IVA 10%', bold: true, alignment: 'right', fillColor: '#0284c7', color: 'white' }
-                ],
-                [
-                  { text: '001', alignment: 'center' },
-                  { text: 'Servicios de Consultoría e Integración SIFEN - Facturación Electrónica' },
-                  { text: '1', alignment: 'center' },
-                  { text: Number(totales.totalGeneral).toLocaleString('es-PY'), alignment: 'right' },
-                  { text: '0', alignment: 'right' },
-                  { text: '0', alignment: 'right' },
-                  { text: Number(totales.subtotal10).toLocaleString('es-PY'), alignment: 'right' }
-                ]
-              ]
+              widths: [42, '*', 30, 58, 48, 48, 58],
+              body: this.construirFilasItems(kudeData, totales)
             },
             layout: {
               hLineWidth: () => 0.5,
@@ -296,7 +450,7 @@ export class KudePdfService {
               hLineColor: () => '#cbd5e1',
               vLineColor: () => '#cbd5e1'
             },
-            margin: [0, 0, 0, 10]
+            margin: [0, 0, 0, 12]
           },
 
           // 5. Totales y Liquidación del IVA
@@ -306,38 +460,42 @@ export class KudePdfService {
                 width: '*',
                 stack: [
                   { text: 'TOTAL EN LETRAS:', fontSize: 7.5, bold: true, color: '#475569' },
-                  { text: totales.totalEnLetras || 'CIEN MIL GUARANIES', fontSize: 8.5, bold: true, color: '#0f172a' },
-                  { text: '', margin: [0, 4, 0, 4] },
+                  { text: totales.totalEnLetras || 'CERO GUARANIES', fontSize: 8.5, bold: true, color: '#0f172a', margin: [0, 1, 0, 8] },
                   {
                     table: {
                       widths: ['*', '*', '*'],
                       body: [
                         [
-                          { text: 'Liquidación del IVA', colSpan: 3, bold: true, alignment: 'center', fillColor: '#e2e8f0', fontSize: 7.5 },
+                          { text: 'Liquidación del IVA', colSpan: 3, bold: true, alignment: 'center', fillColor: '#e2e8f0', fontSize: 7.5, margin: [2, 3, 2, 3] },
                           {}, {}
                         ],
                         [
-                          { text: `IVA 5%: ${Number(totales.totalIva5).toLocaleString('es-PY')} Gs.`, fontSize: 7.5 },
-                          { text: `IVA 10%: ${Number(totales.totalIva10).toLocaleString('es-PY')} Gs.`, fontSize: 7.5 },
-                          { text: `Total IVA: ${Number(totales.totalIva).toLocaleString('es-PY')} Gs.`, fontSize: 7.5, bold: true }
+                          { text: `IVA 5%: ${this.formatearNumero(totales.totalIva5)} Gs.`, fontSize: 7.5, margin: [2, 4, 2, 4] },
+                          { text: `IVA 10%: ${this.formatearNumero(totales.totalIva10)} Gs.`, fontSize: 7.5, margin: [2, 4, 2, 4] },
+                          { text: `Total IVA: ${this.formatearNumero(totales.totalIva)} Gs.`, fontSize: 7.5, bold: true, margin: [2, 4, 2, 4] }
                         ]
                       ]
                     },
-                    layout: 'lightHorizontalLines'
+                    layout: {
+                      hLineWidth: () => 0.5,
+                      vLineWidth: () => 0.5,
+                      hLineColor: () => '#cbd5e1',
+                      vLineColor: () => '#cbd5e1'
+                    }
                   }
                 ]
               },
               {
                 width: 215,
                 table: {
-                  widths: ['*', 75],
+                  widths: ['*', 80],
                   body: [
-                    [{ text: 'Subtotal Exento:', fontSize: 7.5 }, { text: `${Number(totales.subtotalExento).toLocaleString('es-PY')} Gs.`, alignment: 'right', fontSize: 7.5 }],
-                    [{ text: 'Subtotal 5%:', fontSize: 7.5 }, { text: `${Number(totales.subtotal5).toLocaleString('es-PY')} Gs.`, alignment: 'right', fontSize: 7.5 }],
-                    [{ text: 'Subtotal 10%:', fontSize: 7.5 }, { text: `${Number(totales.subtotal10).toLocaleString('es-PY')} Gs.`, alignment: 'right', fontSize: 7.5 }],
+                    [{ text: 'Subtotal Exento:', fontSize: 7.5, margin: [2, 2, 2, 2] }, { text: `${this.formatearNumero(totales.subtotalExento)} Gs.`, alignment: 'right', fontSize: 7.5, margin: [2, 2, 2, 2] }],
+                    [{ text: 'Subtotal 5%:', fontSize: 7.5, margin: [2, 2, 2, 2] }, { text: `${this.formatearNumero(totales.subtotal5)} Gs.`, alignment: 'right', fontSize: 7.5, margin: [2, 2, 2, 2] }],
+                    [{ text: 'Subtotal 10%:', fontSize: 7.5, margin: [2, 2, 2, 2] }, { text: `${this.formatearNumero(totales.subtotal10)} Gs.`, alignment: 'right', fontSize: 7.5, margin: [2, 2, 2, 2] }],
                     [
-                      { text: 'TOTAL GENERAL:', bold: true, fontSize: 9, fillColor: '#0284c7', color: 'white' },
-                      { text: `${Number(totales.totalGeneral).toLocaleString('es-PY')} Gs.`, bold: true, fontSize: 9, alignment: 'right', fillColor: '#0284c7', color: 'white' }
+                      { text: 'TOTAL GENERAL:', bold: true, fontSize: 9, fillColor: '#0284c7', color: 'white', margin: [2, 3, 2, 3] },
+                      { text: `${this.formatearNumero(totales.totalGeneral)} Gs.`, bold: true, fontSize: 9, alignment: 'right', fillColor: '#0284c7', color: 'white', margin: [2, 3, 2, 3] }
                     ]
                   ]
                 },
@@ -349,30 +507,55 @@ export class KudePdfService {
                 }
               }
             ],
+            columnGap: 12,
             margin: [0, 0, 0, 15]
           },
 
-          // 6. Código QR oficial y Leyenda Legal SIFEN (Renderizado vectorial nítido con fit: 150 y eccLevel: 'L')
+          // 6. Código QR oficial y Leyenda Legal SIFEN
           {
             columns: [
               {
-                width: 170,
+                width: 155,
                 qr: qrUrlLimpia,
-                fit: 150,
+                fit: 145,
                 eccLevel: 'L',
                 alignment: 'center',
-                margin: [0, 10, 0, 10]
+                margin: [0, 5, 0, 5]
               },
               {
                 width: '*',
                 stack: [
                   { text: 'CONSULTA DE VALIDEZ DE ESTE DOCUMENTO ELECTRÓNICO', fontSize: 8.5, bold: true, color: '#0f172a' },
-                  { text: 'Escanee el código QR o consulte en el portal oficial de la SET/DNIT ingresando el CDC:', fontSize: 7, color: '#475569', margin: [0, 2, 0, 3] },
-                  { text: qrUrlLimpia, fontSize: 6.5, color: '#0284c7' },
-                  { text: '', margin: [0, 4, 0, 0] },
-                  { text: 'Este documento es una Representación Gráfica (KUDE) de un Documento Electrónico (DE) emitido conforme a las normativas de la Dirección Nacional de Ingresos Tributarios (DNIT) de la República del Paraguay.', fontSize: 6.5, italics: true, color: '#64748b' }
+                  {
+                    text: 'Escanee el código QR o consulte la validez en el portal oficial de la DNIT ingresando el CDC:',
+                    fontSize: 7.5,
+                    color: '#475569',
+                    margin: [0, 3, 0, 4]
+                  },
+                  {
+                    text: portalConsultaVisible,
+                    link: qrUrlLimpia,
+                    fontSize: 8,
+                    bold: true,
+                    color: '#0284c7',
+                    decoration: 'underline',
+                    margin: [0, 0, 0, 4]
+                  },
+                  {
+                    text: `CDC: ${cdcFormateado}`,
+                    fontSize: 7.5,
+                    bold: true,
+                    color: '#0f172a',
+                    margin: [0, 0, 0, 6]
+                  },
+                  {
+                    text: 'Este documento es una Representación Gráfica (KUDE) de un Documento Electrónico (DE) emitido conforme a las normativas de la Dirección Nacional de Ingresos Tributarios (DNIT) de la República del Paraguay.',
+                    fontSize: 6.8,
+                    italics: true,
+                    color: '#64748b'
+                  }
                 ],
-                margin: [10, 15, 0, 0]
+                margin: [10, 12, 0, 0]
               }
             ],
             margin: [0, 5, 0, 0]
@@ -413,63 +596,4 @@ export class KudePdfService {
   }
 
   /**
-   * Generador de contingencia de PDF válido en bytes nativos si pdfmake encuentra alguna excepción
-   */
-  private static generarPdfFallback(cdc: string, protocolo: string, qrUrl: string, total: number): Buffer {
-    const streamContent = `BT
-/F1 14 Tf
-50 750 Td
-(KUATIAHENDAHAPE - KUDE SIFEN) Tj
-/F1 10 Tf
-0 -30 Td
-(CDC: ${cdc}) Tj
-0 -20 Td
-(Protocolo SIFEN: ${protocolo}) Tj
-0 -20 Td
-(Estado: Aprobado) Tj
-0 -20 Td
-(Total: ${Number(total).toLocaleString('es-PY')} Gs.) Tj
-0 -30 Td
-(URL QR: ${qrUrl}) Tj
-ET`;
-
-    const streamLength = Buffer.byteLength(streamContent, 'utf8');
-
-    const pdfRaw = `%PDF-1.4
-1 0 obj
-<< /Type /Catalog /Pages 2 0 R >>
-endobj
-2 0 obj
-<< /Type /Pages /Kids [3 0 R] /Count 1 >>
-endobj
-3 0 obj
-<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>
-endobj
-4 0 obj
-<< /Length ${streamLength} >>
-stream
-${streamContent}
-endstream
-endobj
-5 0 obj
-<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
-endobj
-xref
-0 6
-0000000000 65535 f 
-0000000009 00000 n 
-0000000058 00000 n 
-0000000115 00000 n 
-0000000244 00000 n 
-0000000350 00000 n 
-trailer
-<< /Size 6 /Root 1 0 R >>
-startxref
-432
-%%EOF`;
-
-    return Buffer.from(pdfRaw, 'utf8');
-  }
-}
-
-export default KudePdfService;
+   * Generador de conting
