@@ -596,4 +596,63 @@ export class KudePdfService {
   }
 
   /**
-   * Generador de conting
+   * Generador de contingencia de PDF válido en bytes nativos si pdfmake encuentra alguna excepción
+   */
+  private static generarPdfFallback(cdc: string, protocolo: string, qrUrl: string, total: number): Buffer {
+    const streamContent = `BT
+/F1 14 Tf
+50 750 Td
+(KUATIAHENDAHAPE - KUDE SIFEN) Tj
+/F1 10 Tf
+0 -30 Td
+(CDC: ${cdc}) Tj
+0 -20 Td
+(Protocolo SIFEN: ${protocolo}) Tj
+0 -20 Td
+(Estado: Aprobado) Tj
+0 -20 Td
+(Total: ${Number(total).toLocaleString('es-PY')} Gs.) Tj
+0 -30 Td
+(URL QR: ${qrUrl}) Tj
+ET`;
+
+    const streamLength = Buffer.byteLength(streamContent, 'utf8');
+
+    const pdfRaw = `%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>
+endobj
+4 0 obj
+<< /Length ${streamLength} >>
+stream
+${streamContent}
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000244 00000 n 
+0000000350 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+432
+%%EOF`;
+
+    return Buffer.from(pdfRaw, 'utf8');
+  }
+}
+
+export default KudePdfService;
