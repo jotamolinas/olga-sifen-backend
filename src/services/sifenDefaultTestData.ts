@@ -165,7 +165,7 @@ export function obtenerDatosPruebaSifenV150(inputBody: any = {}): SifenParamsAnd
     dFeEmiDE: fechaFacturaIso,
     fecFirma: fechaEnvioIso,
     tipoEmision: Number(userData.tipoEmision || 1),
-    tipoTransaccion: Number(userData.tipoTransaccion || 1),
+    tipoTransaccion: Number(userData.tipoTransaccion || 2),
     tipoImpuesto: Number(userData.tipoImpuesto || 1),
     moneda: String(userData.moneda || 'PYG'),
     presencia: Number(userData.presencia ?? 1),
