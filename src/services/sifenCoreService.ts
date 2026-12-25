@@ -355,71 +355,189 @@ xml = xml.replace(/<dMonTiPag>(\d+)\.0+<\/dMonTiPag>/gi, '<dMonTiPag>$1</dMonTiP
         rRetEnviDe: detallesSifen,
         mockInfo: 'Respuesta simulada con éxito total para Fase 2 (QR y KUDE) sin bloqueo mTLS de la SET'
       };
-    } else {
-      console.log(
-        `📡 Transmitiendo DE a la SET (mTLS directo + QR) [Env: ${env}] [ID: ${idEnvio}] [CDC: ${cdc}]...`
-      );
-    const xmlParaEnviar = `<?xml version="1.0" encoding="UTF-8"?>\n${xmlConQR.replace(/^<\?xml[^>]*\?>\s*/i, '').trim()}`;
-      const respuestaSet = await setApiLib.recibe(
-        idEnvio,
-        xmlParaEnviar,
-        env,
-        certPath,
-        password
-      );
-      console.log('📥 Respuesta recibida de SIFEN:', JSON.stringify(respuestaSet, null, 2));
+   } else {
+      const xmlParaEnviar = `<?xml version="1.0" encoding="UTF-8"?>\n${xmlConQR.replace(/^<\?xml[^>]*\?>\s*/i, '').trim()}`;
 
-      const bodyData =
-        respuestaSet?.rRetEnviDe ||
-        respuestaSet?.['ns2:rRetEnviDe'] ||
-        respuestaSet;
-      const protDe =
-        bodyData?.rProtDe ||
-        bodyData?.['ns2:rProtDe'] ||
-        bodyData;
-      const resProc =
-        protDe?.gResProc ||
-        protDe?.['ns2:gResProc'] ||
-        bodyData?.gResProc ||
-        bodyData?.['ns2:gResProc'];
+      if (env === 'prod') {
+        console.log(
+          `📡 Transmitiendo DE por LOTE a la SET [Env: prod] [ID: ${idEnvio}] [CDC: ${cdc}]...`
+        );
+        const respLote = await setApiLib.recibeLote(
+          idEnvio,
+          [xmlParaEnviar],
+          env,
+          certPath,
+          password
+        );
+        console.log('📥 Respuesta recibeLote SIFEN:', JSON.stringify(respLote, null, 2));
 
-      dCodRes =
-        resProc?.dCodRes ||
-        resProc?.['ns2:dCodRes'] ||
-        bodyData?.dCodRes ||
-        bodyData?.['ns2:dCodRes'] ||
-        bodyData?.dCodResLot ||
-        'DESCONOCIDO';
-      dMsgRes =
-        resProc?.dMsgRes ||
-        resProc?.['ns2:dMsgRes'] ||
-        bodyData?.dMsgRes ||
-        bodyData?.['ns2:dMsgRes'] ||
-        bodyData?.dMsgResLot ||
-        'Sin mensaje de SIFEN';
-      dFecProc =
-        protDe?.dFecProc ||
-        protDe?.['ns2:dFecProc'] ||
-        bodyData?.dFecProc ||
-        new Date().toISOString();
-      dProtAut =
-        protDe?.dProtAut ||
-        protDe?.['ns2:dProtAut'] ||
-        bodyData?.dProtAut ||
-        bodyData?.dId ||
-        '';
-      dEstRes =
-        protDe?.dEstRes ||
-        protDe?.['ns2:dEstRes'] ||
-        resProc?.dEstRes ||
-        (dCodRes === '0300'
-          ? 'Aprobado'
-          : dCodRes === '0260'
+        const loteBody =
+          respLote?.rResEnviLoteDe ||
+          respLote?.['ns2:rResEnviLoteDe'] ||
+          respLote;
+        const codLote = String(
+          loteBody?.dCodRes || loteBody?.['ns2:dCodRes'] || ''
+        );
+        const msgLote = String(
+          loteBody?.dMsgRes || loteBody?.['ns2:dMsgRes'] || 'Sin mensaje de SIFEN'
+        );
+        const protConsLote = String(
+          loteBody?.dProtConsLote || loteBody?.['ns2:dProtConsLote'] || ''
+        );
+
+        if (codLote !== '0300' || !protConsLote) {
+          dCodRes = codLote || 'ERROR_LOTE';
+          dMsgRes = msgLote;
+          dFecProc =
+            loteBody?.dFecProc ||
+            loteBody?.['ns2:dFecProc'] ||
+            new Date().toISOString();
+          dProtAut = '';
+          dEstRes = 'Rechazado';
+          detallesSifen = loteBody;
+          respuestaRaw = respLote;
+        } else {
+          let respConsulta: any = null;
+          let consultaBody: any = null;
+          let codResLot = '0361';
+
+          for (let intento = 1; intento <= 4; intento++) {
+            await new Promise((resolve) => setTimeout(resolve, 2500));
+            console.log(
+              `🔍 Consultando lote ${protConsLote} (intento ${intento}/4)...`
+            );
+            respConsulta = await setApiLib.consultaLote(
+              idEnvio + intento,
+              protConsLote,
+              env,
+              certPath,
+              password
+            );
+            consultaBody =
+              respConsulta?.rResEnviConsLoteDe ||
+              respConsulta?.['ns2:rResEnviConsLoteDe'] ||
+              respConsulta;
+            codResLot = String(
+              consultaBody?.dCodResLot || consultaBody?.['ns2:dCodResLot'] || ''
+            );
+            console.log(
+              `📥 Respuesta consultaLote (intento ${intento}):`,
+              JSON.stringify(respConsulta, null, 2)
+            );
+            if (codResLot !== '0361') break;
+          }
+
+          if (codResLot === '0362') {
+            const listaRes =
+              consultaBody?.gResProcLote || consultaBody?.['ns2:gResProcLote'];
+            const itemRes = Array.isArray(listaRes)
+              ? listaRes.find((x: any) => (x?.id || x?.['ns2:id']) === cdc) || listaRes[0]
+              : listaRes;
+            const resProcRaw =
+              itemRes?.gResProc || itemRes?.['ns2:gResProc'];
+            const resProc = Array.isArray(resProcRaw) ? resProcRaw[0] : resProcRaw;
+
+            dCodRes = String(
+              resProc?.dCodRes || resProc?.['ns2:dCodRes'] || 'DESCONOCIDO'
+            );
+            dMsgRes = String(
+              resProc?.dMsgRes || resProc?.['ns2:dMsgRes'] || 'Sin mensaje de SIFEN'
+            );
+            dFecProc =
+              consultaBody?.dFecProc ||
+              consultaBody?.['ns2:dFecProc'] ||
+              new Date().toISOString();
+            dProtAut = String(
+              itemRes?.dProtAut || itemRes?.['ns2:dProtAut'] || ''
+            );
+            dEstRes = String(
+              itemRes?.dEstRes ||
+                itemRes?.['ns2:dEstRes'] ||
+                (dCodRes === '0260' ? 'Aprobado' : 'Rechazado')
+            );
+            detallesSifen = itemRes || consultaBody;
+          } else {
+            dCodRes = codResLot || '0361';
+            dMsgRes = String(
+              consultaBody?.dMsgResLot ||
+                consultaBody?.['ns2:dMsgResLot'] ||
+                `Lote ${protConsLote} aún en procesamiento en SIFEN`
+            );
+            dFecProc =
+              consultaBody?.dFecProc ||
+              consultaBody?.['ns2:dFecProc'] ||
+              new Date().toISOString();
+            dProtAut = '';
+            dEstRes = codResLot === '0361' ? 'En procesamiento' : 'Rechazado';
+            detallesSifen = { dProtConsLote: protConsLote, ...consultaBody };
+          }
+          respuestaRaw = { recibeLote: respLote, consultaLote: respConsulta };
+        }
+      } else {
+        console.log(
+          `📡 Transmitiendo DE a la SET (mTLS directo + QR) [Env: ${env}] [ID: ${idEnvio}] [CDC: ${cdc}]...`
+        );
+        const respuestaSet = await setApiLib.recibe(
+          idEnvio,
+          xmlParaEnviar,
+          env,
+          certPath,
+          password
+        );
+        console.log('📥 Respuesta recibida de SIFEN:', JSON.stringify(respuestaSet, null, 2));
+
+        const bodyData =
+          respuestaSet?.rRetEnviDe ||
+          respuestaSet?.['ns2:rRetEnviDe'] ||
+          respuestaSet;
+        const protDe =
+          bodyData?.rProtDe ||
+          bodyData?.['ns2:rProtDe'] ||
+          bodyData;
+        const resProc =
+          protDe?.gResProc ||
+          protDe?.['ns2:gResProc'] ||
+          bodyData?.gResProc ||
+          bodyData?.['ns2:gResProc'];
+
+        dCodRes =
+          resProc?.dCodRes ||
+          resProc?.['ns2:dCodRes'] ||
+          bodyData?.dCodRes ||
+          bodyData?.['ns2:dCodRes'] ||
+          bodyData?.dCodResLot ||
+          'DESCONOCIDO';
+        dMsgRes =
+          resProc?.dMsgRes ||
+          resProc?.['ns2:dMsgRes'] ||
+          bodyData?.dMsgRes ||
+          bodyData?.['ns2:dMsgRes'] ||
+          bodyData?.dMsgResLot ||
+          'Sin mensaje de SIFEN';
+        dFecProc =
+          protDe?.dFecProc ||
+          protDe?.['ns2:dFecProc'] ||
+          bodyData?.dFecProc ||
+          new Date().toISOString();
+        dProtAut =
+          protDe?.dProtAut ||
+          protDe?.['ns2:dProtAut'] ||
+          bodyData?.dProtAut ||
+          bodyData?.dId ||
+          '';
+        dEstRes =
+          protDe?.dEstRes ||
+          protDe?.['ns2:dEstRes'] ||
+          resProc?.dEstRes ||
+          (dCodRes === '0300'
             ? 'Aprobado'
-            : 'Rechazado');
+            : dCodRes === '0260'
+              ? 'Aprobado'
+              : 'Rechazado');
 
-      detallesSifen = resProc || bodyData;
-      respuestaRaw = respuestaSet;
+        detallesSifen = resProc || bodyData;
+        respuestaRaw = respuestaSet;
+      }
     }
 
     // 2. Preparar estructura canónica para el renderizado del KUDE
@@ -435,8 +553,10 @@ xml = xml.replace(/<dMonTiPag>(\d+)\.0+<\/dMonTiPag>/gi, '<dMonTiPag>$1</dMonTiP
     const rucRecXml = extraerTag('dRucRec', extraerTag('dNumIDRec', '44444401-7'));
     const nomRecXml = extraerTag('dNomRec', 'CLIENTE PRUEBA S.A.');
 
-    const isAprobado =
-      dCodRes === '0260' || dCodRes === '0300' || dEstRes === 'Aprobado';
+   const isAprobado =
+      dCodRes === '0260' ||
+      (useMock && dCodRes === '0300') ||
+      dEstRes.toLowerCase().startsWith('aprobado');
     const protocoloFinal = useMock ? dProtAut || '987654321' : dProtAut;
     const estadoFinal = dEstRes || (useMock ? 'Aprobado' : 'Rechazado');
 const xmlFuente = xmlFirmado;
