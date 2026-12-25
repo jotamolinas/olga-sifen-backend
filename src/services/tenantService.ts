@@ -27,6 +27,15 @@ export interface EmpresaTenant {
   activo?: boolean;
   creadoEn?: string;
   actualizadoEn?: string;
+  tipoContribuyente?: 1 | 2; // 1 = Persona Física, 2 = Persona Jurídica
+  tipoTransaccion?: number;  // 1 = Mercadería, 2 = Prestación de servicios
+  numeroCasa?: string;
+  departamento?: number;
+  departamentoDescripcion?: string;
+  distrito?: number;
+  distritoDescripcion?: string;
+  ciudad?: number;
+  ciudadDescripcion?: string;
 }
 
 /**
@@ -412,6 +421,40 @@ export class TenantService {
       claveContador
     };
   }  
-}
+public static async guardarFacturaEmitida(params: {
+    ruc: string;
+    cdc: string;
+    ambiente: 'test' | 'prod';
+    timbradoNumero: string;
+    establecimiento: string;
+    puntoExpedicion: string;
+    numeroDocumento: string;
+    estado: string;
+    codigoRespuesta?: string;
+    mensajeRespuesta?: string;
+    dProtAut?: string;
+    qrUrl?: string;
+    totalGeneral?: number;
+    receptor?: { ruc?: string; razonSocial?: string };
+    fechaEmision?: string;
+    fechaProcesamiento?: string;
+  }): Promise<void> {
+    const rucNormalizado = this.normalizarRuc(params.ruc);
+    if (!rucNormalizado || !params.cdc) return;
 
+    const ref = FirebaseService.db
+      .collection(this.COLECCION_EMPRESAS)
+      .doc(rucNormalizado)
+      .collection('facturas')
+      .doc(params.cdc);
+
+    const payload = this.sanitizarParaFirestore({
+      ...params,
+      ruc: rucNormalizado,
+      guardadoEn: new Date().toISOString()
+    });
+
+    await ref.set(payload, { merge: true });
+  }
+}
 export default TenantService;
