@@ -450,7 +450,15 @@ const enviarSetPruebaHandler = async (req: Request, res: Response): Promise<void
             direccion: emp?.direccion || inputBody.params?.direccion,
             telefono: emp?.telefono || inputBody.params?.telefono,
             correo: emp?.correo || inputBody.params?.correo,
-            denominacionSucursal: emp?.denominacionSucursal || inputBody.params?.denominacionSucursal,
+         denominacionSucursal: emp?.denominacionSucursal || inputBody.params?.denominacionSucursal,
+            tipoContribuyente: emp?.tipoContribuyente ?? inputBody.params?.tipoContribuyente,
+            numeroCasa: emp?.numeroCasa || inputBody.params?.numeroCasa,
+            departamento: emp?.departamento ?? inputBody.params?.departamento,
+            departamentoDescripcion: emp?.departamentoDescripcion || inputBody.params?.departamentoDescripcion,
+            distrito: emp?.distrito ?? inputBody.params?.distrito,
+            distritoDescripcion: emp?.distritoDescripcion || inputBody.params?.distritoDescripcion,
+            ciudad: emp?.ciudad ?? inputBody.params?.ciudad,
+            ciudadDescripcion: emp?.ciudadDescripcion || inputBody.params?.ciudadDescripcion,
             actividadesEconomicas:
               Array.isArray(emp?.actividadesEconomicas) && emp.actividadesEconomicas.length > 0
                 ? emp.actividadesEconomicas
@@ -464,6 +472,7 @@ const enviarSetPruebaHandler = async (req: Request, res: Response): Promise<void
             ...(inputBody.data || {}),
             establecimiento: emp?.establecimiento || inputBody.data?.establecimiento,
             punto: emp?.puntoExpedicion || inputBody.data?.punto,
+          tipoTransaccion: inputBody.data?.tipoTransaccion ?? emp?.tipoTransaccion ?? 2,
             ...(numeroDocumentoCorrelativo ? { numero: numeroDocumentoCorrelativo } : {})
           }
         };
@@ -498,7 +507,30 @@ const enviarSetPruebaHandler = async (req: Request, res: Response): Promise<void
 
     const dProtAut = resultadoTransmision.dProtAut || resultadoTransmision.numeroProtocolo || '';
 
-    res.status(200).json({
+      if (!resultadoTransmision.esMock && (resultadoTransmision.cdc || cdc)) {
+      await TenantService.guardarFacturaEmitida({
+        ruc: tenantConfig.empresa.ruc,
+        cdc: resultadoTransmision.cdc || cdc,
+        ambiente: sifenEnv,
+        timbradoNumero: resultadoTransmision.kudeData?.timbradoNumero || tenantConfig.empresa.timbradoNumero || '',
+        establecimiento: resultadoTransmision.kudeData?.establecimiento || tenantConfig.empresa.establecimiento || '001',
+        puntoExpedicion: resultadoTransmision.kudeData?.puntoExpedicion || tenantConfig.empresa.puntoExpedicion || '001',
+        numeroDocumento: resultadoTransmision.kudeData?.numeroDocumento || '',
+        estado: resultadoTransmision.estadoDocumento || 'Rechazado',
+        codigoRespuesta: resultadoTransmision.codigoRespuesta,
+        mensajeRespuesta: resultadoTransmision.mensajeRespuesta,
+        dProtAut,
+        qrUrl: resultadoTransmision.qr?.url,
+        totalGeneral: resultadoTransmision.kudeData?.totales?.totalGeneral,
+        receptor: {
+          ruc: resultadoTransmision.kudeData?.receptor?.ruc,
+          razonSocial: resultadoTransmision.kudeData?.receptor?.razonSocial
+        },
+        fechaEmision: resultadoTransmision.kudeData?.fechaEmision,
+        fechaProcesamiento: resultadoTransmision.fechaProcesamiento
+      }).catch((err) => console.warn('⚠️ No se pudo guardar historial en Firestore:', err?.message || err));
+    }
+        res.status(200).json({
       success: resultadoTransmision.success,
       esMock: resultadoTransmision.esMock,
       mensaje: resultadoTransmision.success
@@ -543,7 +575,7 @@ const enviarSetPruebaHandler = async (req: Request, res: Response): Promise<void
       errorDetalle: error.message || String(error),
       ambiente: sifenEnv,
       cdc: cdc || undefined,
-      dProtAut: '987654321',
+      dProtAut: '',
       xml_firmado: xmlFirmado || undefined,
       sugerencia: 'Verifique si el certificado digital de prueba está registrado en el ambiente test de la DNIT/SET y que el endpoint https://sifen-test.set.gov.py sea accesible.',
       timestamp: new Date().toISOString()
@@ -642,7 +674,7 @@ const generarKudePdfHandler = async (req: Request, res: Response): Promise<void>
       success: true,
       mensaje: 'PDF del KUDE generado exitosamente.',
       cdc: kudeData?.cdc,
-      dProtAut: kudeData?.datosAprobacion?.numeroProtocolo || kudeData?.dProtAut || '987654321',
+      dProtAut: kudeData?.datosAprobacion?.numeroProtocolo || kudeData?.dProtAut || '',
       enlaceDescargaPdf: resPdf.downloadUrl,
       pdf_base64: resPdf.base64,
       tamanioBytes: resPdf.buffer.length,
