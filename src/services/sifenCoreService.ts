@@ -469,7 +469,7 @@ const xmlFuente = xmlFirmado;
     
     const kudeData = {
       cdc,
-      tipoDocumento: 'Factura Electrónica',
+     tipoDocumento: extraerTag('dDesTiDE', 'Factura Electrónica'),
       timbradoNumero: extraerTag('dNumTim', '12567890'),
       timbradoFecha: extraerTag('dFeIniT', ''),
       items: itemsKude,
@@ -493,7 +493,7 @@ const xmlFuente = xmlFirmado;
         ruc: rucRecXml,
         razonSocial: nomRecXml,
         direccion: extraerTag('dDirRec', 'Calle Palma 456'),
-        telefono: '021-654321'
+       telefono: extraerTag('dTelRec', '')
       },
       totales: {
         subtotalExento: Number(extraerTag('dSubExe', '0')) || 0,
